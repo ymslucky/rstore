@@ -1,0 +1,149 @@
+import type { ApiFailure, FileItem } from "./types";
+
+export class ApiError extends Error {
+  code: string;
+  status: number;
+
+  constructor(code: string, message: string, status: number) {
+    super(message);
+    this.name = "ApiError";
+    this.code = code;
+    this.status = status;
+  }
+}
+
+export function messageOf(error: unknown): string {
+  if (error instanceof ApiError) return error.message;
+  if (error instanceof Error && error.message) return error.message;
+  return "出了点问题，请稍后重试。";
+}
+
+async function toApiError(response: Response): Promise<ApiError> {
+  const contentType = response.headers.get("content-type") ?? "";
+  if (contentType.includes("application/json")) {
+    try {
+      const body = (await response.json()) as Partial<ApiFailure>;
+      if (body?.error?.message) {
+        return new ApiError(body.error.code ?? "UNKNOWN", body.error.message, response.status);
+      }
+    } catch {
+      // fall through
+    }
+  }
+
+  if (response.status === 404) {
+    return new ApiError(
+      "ENDPOINT_UNAVAILABLE",
+      "文件接口还没有启动：本地请用 edgeone makers dev 打开全栈环境，或先部署到 EdgeOne。",
+      404,
+    );
+  }
+
+  return new ApiError(
+    "HTTP_ERROR",
+    `请求失败（HTTP ${response.status}），请稍后重试。`,
+    response.status,
+  );
+}
+
+async function request<T>(url: string, init?: RequestInit): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(url, init);
+  } catch {
+    throw new ApiError("NETWORK_ERROR", "网络连接失败，请检查网络后重试。", 0);
+  }
+
+  if (!response.ok) throw await toApiError(response);
+  return (await response.json()) as T;
+}
+
+function postJson<T>(url: string, payload: unknown): Promise<T> {
+  return request<T>(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
+export type UploadTicket = {
+  key: string;
+  url: string;
+  expiresAt: number;
+  contentType: string;
+  name: string;
+  size: number;
+};
+
+export function listFiles(): Promise<{ files: FileItem[] }> {
+  return request<{ files: FileItem[] }>("/api/files", { cache: "no-store" });
+}
+
+export function requestUpload(file: { name: string; size: number; type: string }) {
+  return postJson<UploadTicket>("/api/files/upload-url", file);
+}
+
+export function completeUpload(payload: {
+  key: string;
+  name: string;
+  size: number;
+  type: string;
+}) {
+  return postJson<{ file: FileItem }>("/api/files/complete", payload);
+}
+
+export function removeFile(key: string) {
+  return request<{ ok: boolean }>(`/api/files?key=${encodeURIComponent(key)}`, {
+    method: "DELETE",
+  });
+}
+
+export function downloadHref(key: string): string {
+  return `/api/files/download?key=${encodeURIComponent(key)}`;
+}
+
+/** 直传 Blob：用 XHR 拿到上传进度，失败时抛出可读错误 */
+export function putToPresignedUrl(options: {
+  url: string;
+  file: File;
+  contentType: string;
+  onProgress: (percent: number) => void;
+}): Promise<void> {
+  const { url, file, contentType, onProgress } = options;
+
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("PUT", url, true);
+    xhr.setRequestHeader("Content-Type", contentType);
+
+    xhr.upload.addEventListener("progress", (event) => {
+      if (event.lengthComputable && event.total > 0) {
+        onProgress(Math.min(100, Math.round((event.loaded / event.total) * 100)));
+      }
+    });
+
+    xhr.addEventListener("load", () => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        resolve();
+        return;
+      }
+      reject(
+        new ApiError(
+          "UPLOAD_FAILED",
+          `上传没有成功（HTTP ${xhr.status}），请重试。`,
+          xhr.status,
+        ),
+      );
+    });
+
+    xhr.addEventListener("error", () => {
+      reject(new ApiError("UPLOAD_NETWORK", "上传中断，请检查网络后重试。", 0));
+    });
+
+    xhr.addEventListener("abort", () => {
+      reject(new ApiError("UPLOAD_ABORTED", "上传已取消。", 0));
+    });
+
+    xhr.send(file);
+  });
+}

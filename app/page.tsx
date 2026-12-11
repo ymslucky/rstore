@@ -1,69 +1,48 @@
-import Image from "next/image";
+import { FileManager } from "@/components/FileManager";
 
 export default function Home() {
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
+    <main className="page-wash min-h-dvh">
+      <div className="mx-auto flex min-h-dvh w-full max-w-4xl flex-col px-5 pb-12 pt-10 sm:px-8 sm:pt-14">
+        <header className="rise">
+          <div className="flex items-center justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <span className="grid size-9 place-items-center rounded-[10px] bg-ink font-display text-lg leading-none text-surface">
+                r
+              </span>
+              <span className="font-display text-xl tracking-tight text-ink">rstore</span>
+              <span className="h-4 w-px bg-line-strong" aria-hidden />
+              <span className="text-sm text-ink-muted">文件库</span>
+            </div>
+            <span className="hidden items-center gap-2 rounded-full border border-line bg-surface/80 px-3 py-1.5 text-xs text-ink-muted sm:inline-flex">
+              <span className="size-1.5 rounded-full bg-jade" aria-hidden />
+              EdgeOne Blob
+            </span>
+          </div>
+
+          <h1 className="mt-11 max-w-2xl font-display text-4xl leading-[1.12] tracking-[-0.02em] text-ink sm:text-5xl">
+            文件库
           </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
+          <p className="mt-4 max-w-xl text-[15px] leading-7 text-ink-soft">
+            上传、下载、删除，一个页面完成。文件经预签名地址直传 EdgeOne Makers Blob，
+            字节不经过业务函数。
           </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
-    </div>
+        </header>
+
+        <FileManager />
+
+        <footer className="mt-auto flex flex-wrap items-center gap-x-3 gap-y-1.5 pt-14 text-xs text-ink-muted">
+          <span>存储：EdgeOne Makers Blob · rstore-files</span>
+          <span className="text-line-strong" aria-hidden>
+            /
+          </span>
+          <span>单文件上限 24 MB</span>
+          <span className="text-line-strong" aria-hidden>
+            /
+          </span>
+          <span>删除不可恢复</span>
+        </footer>
+      </div>
+    </main>
   );
 }

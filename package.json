@@ -9,6 +9,7 @@
     "lint": "eslint"
   },
   "dependencies": {
+    "@edgeone/pages-blob": "^0.0.21",
     "next": "16.5.1",
     "react": "19.3.1",
     "react-dom": "19.3.1"
