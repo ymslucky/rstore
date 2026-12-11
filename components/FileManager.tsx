@@ -31,6 +31,7 @@ import {
 } from "@/lib/client-api";
 import { cn } from "@/lib/cn";
 import { formatBytes, formatTime, kindOf, type FileKind } from "@/lib/format";
+import { createId } from "@/lib/id";
 import type { FileItem } from "@/lib/types";
 
 const MAX_BYTES = 24 * 1024 * 1024;
@@ -189,48 +190,54 @@ export function FileManager() {
 
   const startUpload = useCallback(
     async (incoming: FileList | File[] | null) => {
-      if (!incoming) return;
-      const selected = Array.from(incoming);
-      if (selected.length === 0) return;
+      try {
+        if (!incoming) return;
+        const selected = Array.from(incoming);
+        if (selected.length === 0) return;
 
-      const oversized = selected.filter((file) => file.size > MAX_BYTES);
-      const empty = selected.filter((file) => file.size === 0);
-      if (oversized.length > 0) {
-        setError(`「${oversized[0].name}」等 ${oversized.length} 个文件超过 24 MB，已跳过。`);
-      } else if (empty.length > 0) {
-        setError("有文件内容为空，已跳过。");
+        const oversized = selected.filter((file) => file.size > MAX_BYTES);
+        const empty = selected.filter((file) => file.size === 0);
+        if (oversized.length > 0) {
+          setError(`「${oversized[0].name}」等 ${oversized.length} 个文件超过 24 MB，已跳过。`);
+        } else if (empty.length > 0) {
+          setError("有文件内容为空，已跳过。");
+        }
+
+        const usable = selected.filter((file) => file.size > 0 && file.size <= MAX_BYTES);
+        if (usable.length === 0) return;
+
+        const queue = usable.map((file) => ({
+          file,
+          task: {
+            id: createId(),
+            name: file.name,
+            size: file.size,
+            progress: 0,
+            phase: "waiting" as TaskPhase,
+          },
+        }));
+
+        setTasks((previous) => [...queue.map((entry) => entry.task), ...previous].slice(0, 12));
+
+        const pending = [...queue];
+        const workers = Array.from(
+          { length: Math.min(MAX_PARALLEL, pending.length) },
+          async () => {
+            for (;;) {
+              const next = pending.shift();
+              if (!next) return;
+              await uploadOne(next.task, next.file);
+            }
+          },
+        );
+
+        await Promise.all(workers);
+        await refresh();
+      } catch (error) {
+        // 任何一步（含 id 生成）失败都要让用户看到原因，不能静默无反应。
+        console.error("[RStore] 上传任务创建失败", error);
+        setError(messageOf(error));
       }
-
-      const usable = selected.filter((file) => file.size > 0 && file.size <= MAX_BYTES);
-      if (usable.length === 0) return;
-
-      const queue = usable.map((file) => ({
-        file,
-        task: {
-          id: crypto.randomUUID(),
-          name: file.name,
-          size: file.size,
-          progress: 0,
-          phase: "waiting" as TaskPhase,
-        },
-      }));
-
-      setTasks((previous) => [...queue.map((entry) => entry.task), ...previous].slice(0, 12));
-
-      const pending = [...queue];
-      const workers = Array.from(
-        { length: Math.min(MAX_PARALLEL, pending.length) },
-        async () => {
-          for (;;) {
-            const next = pending.shift();
-            if (!next) return;
-            await uploadOne(next.task, next.file);
-          }
-        },
-      );
-
-      await Promise.all(workers);
-      await refresh();
     },
     [refresh, uploadOne],
   );

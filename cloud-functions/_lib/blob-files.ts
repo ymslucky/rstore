@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+
 import {
   getStore,
   QuotaExceededError,
@@ -74,7 +76,7 @@ export function buildKey(name: string): string {
   const now = new Date();
   const year = now.getUTCFullYear();
   const month = String(now.getUTCMonth() + 1).padStart(2, '0');
-  const id = crypto.randomUUID();
+  const id = randomUUID();
   return `${FILE_PREFIX}${year}/${month}/${id}${extensionOf(name)}`;
 }
 
