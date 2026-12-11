@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ChangeEvent, DragEvent } from "react";
@@ -282,7 +282,7 @@ export function FileManager() {
             {dragging ? "松手即可上传" : "把文件拖到这里"}
           </span>
           <span className="text-sm text-ink-soft">
-            或点击选择文件 · 支持多选，单个不超过 24 MB
+            支持多选，单个文件不超过 24 MB
           </span>
           <span className="mt-2 inline-flex items-center gap-2 rounded-full bg-accent px-5 py-2.5 text-sm font-medium text-white transition-colors duration-200 hover:bg-accent-deep">
             选择文件
@@ -320,7 +320,7 @@ export function FileManager() {
                       {task.phase === "error"
                         ? "失败"
                         : task.phase === "saving"
-                          ? "写入元信息"
+                          ? "保存中"
                           : `${task.progress}%`}
                     </span>
                   </div>
@@ -405,7 +405,7 @@ export function FileManager() {
                 <span className="grid size-14 place-items-center rounded-full bg-accent-soft text-accent">
                   <IconAlert className="size-6" />
                 </span>
-                <p className="font-display text-lg text-ink">列表加载失败</p>
+                <p className="font-display text-lg text-ink">文件列表加载失败</p>
                 <p className="max-w-md text-sm leading-6 text-ink-soft">{error}</p>
                 <button
                   type="button"
@@ -421,9 +421,9 @@ export function FileManager() {
                 <span className="grid size-14 place-items-center rounded-full border border-dashed border-line-strong text-ink-muted">
                   <IconFile className="size-6" />
                 </span>
-                <p className="font-display text-lg text-ink">这里还很空</p>
+                <p className="font-display text-lg text-ink">还没有文件</p>
                 <p className="max-w-sm text-sm leading-6 text-ink-muted">
-                  上传第一个文件后，它会出现在这里。图片、文档、代码、压缩包都可以。
+                  上传商品图片、设计素材或导出文件，它们会出现在这里。
                 </p>
               </div>
             )

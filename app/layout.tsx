@@ -1,9 +1,38 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
+const description =
+  "RStore 文件库：集中存放商品图片、设计素材与导出文件，随时上传、下载与整理。";
+
 export const metadata: Metadata = {
-  title: "rstore 文件库",
-  description: "基于 EdgeOne Makers Blob 的单页文件库：上传、下载、删除。",
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000"),
+  applicationName: "RStore",
+  title: {
+    default: "RStore",
+    template: "%s · RStore",
+  },
+  description,
+  robots: {
+    index: false,
+    follow: false,
+  },
+  openGraph: {
+    type: "website",
+    siteName: "RStore",
+    title: "RStore",
+    description,
+    locale: "zh_CN",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "RStore",
+    description,
+  },
+};
+
+export const viewport: Viewport = {
+  themeColor: "#f7f3ec",
+  colorScheme: "light",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

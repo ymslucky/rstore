@@ -15,3 +15,13 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
 
 <!-- END:nextjs-agent-upgrade -->
+
+<!-- BEGIN:rstore-delivery-standards -->
+
+## 交付标准（长期约定）
+
+- 所有改动以「完整产品」标准交付，不以 Demo 交付：命名、文案、图标与品牌资源、页面元数据、空/错/加载状态、移动端与可访问性、构建与部署配置一并完成。
+- 对外界面只出现产品名 **RStore** 与用户可理解的信息；厂商名、存储名、内部实现与调试提示只允许出现在 README、代码注释或开发环境控制台。
+- 提交信息使用中文；提交前必须通过 `npm run build` 与 `npm run lint`。
+
+<!-- END:rstore-delivery-standards -->

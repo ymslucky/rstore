@@ -12,6 +12,9 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // 平台构建产物
+    ".edgeone/**",
+    ".open-next/**",
   ]),
 ]);
 

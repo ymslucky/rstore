@@ -32,18 +32,16 @@ async function toApiError(response: Response): Promise<ApiError> {
   }
 
   if (response.status === 404) {
-    return new ApiError(
-      "ENDPOINT_UNAVAILABLE",
-      "文件接口还没有启动：本地请用 edgeone makers dev 打开全栈环境，或先部署到 EdgeOne。",
-      404,
-    );
+    if (process.env.NODE_ENV !== "production") {
+      console.info(
+        "[RStore] 文件接口未就绪：本地请用 edgeone makers dev 启动全栈环境，或先部署到 EdgeOne。",
+      );
+    }
+    return new ApiError("ENDPOINT_UNAVAILABLE", "服务暂时不可用，请稍后重试。", 404);
   }
 
-  return new ApiError(
-    "HTTP_ERROR",
-    `请求失败（HTTP ${response.status}），请稍后重试。`,
-    response.status,
-  );
+  console.warn("[RStore] 请求未成功", response.status, response.url);
+  return new ApiError("HTTP_ERROR", "请求没有成功，请稍后重试。", response.status);
 }
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
@@ -127,13 +125,8 @@ export function putToPresignedUrl(options: {
         resolve();
         return;
       }
-      reject(
-        new ApiError(
-          "UPLOAD_FAILED",
-          `上传没有成功（HTTP ${xhr.status}），请重试。`,
-          xhr.status,
-        ),
-      );
+      console.warn("[RStore] 直传失败", xhr.status);
+      reject(new ApiError("UPLOAD_FAILED", "上传没有成功，请重试。", xhr.status));
     });
 
     xhr.addEventListener("error", () => {
