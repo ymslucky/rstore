@@ -20,6 +20,9 @@ export const MAX_FILE_BYTES = 24 * 1024 * 1024;
 /** 单次列表最多返回的文件数 */
 export const MAX_LIST = 200;
 
+/** 服务端中转上传的体量上限（Cloud Functions 请求体上限 6 MB，留出安全余量） */
+export const MAX_SERVER_UPLOAD_BYTES = 4 * 1024 * 1024;
+
 export type FileMeta = {
   name: string;
   size: number;
@@ -105,9 +108,20 @@ export function failFromError(error: unknown, fallbackCode = 'INTERNAL_ERROR'): 
   return fail(fallbackCode, '服务暂时不可用，请稍后重试。', 500);
 }
 
-/** 读取业务文件的元信息；不存在返回 null */
+/** 读取业务文件的元信息；不存在或读取失败都返回 null（列表不能因为元信息坏了而整体失败） */
 export async function readMeta(store: Store, key: string): Promise<FileMeta | null> {
-  const meta = await store.get(metaKeyOf(key), { type: 'json', consistency: 'strong' });
+  let meta: unknown = null;
+  try {
+    meta = await store.get(metaKeyOf(key), { type: 'json', consistency: 'strong' });
+  } catch (error) {
+    console.warn('[blob-files] 元信息强一致读取失败，退回默认一致性', key, error);
+    try {
+      meta = await store.get(metaKeyOf(key), { type: 'json' });
+    } catch (fallbackError) {
+      console.warn('[blob-files] 元信息读取失败，按缺失处理', key, fallbackError);
+      return null;
+    }
+  }
   if (!meta || typeof meta !== 'object') return null;
   const value = meta as Partial<FileMeta>;
   if (typeof value.name !== 'string') return null;
@@ -121,17 +135,65 @@ export async function readMeta(store: Store, key: string): Promise<FileMeta | nu
   };
 }
 
+/**
+ * 校验对象是否存在。返回值：
+ * - 对象：存在（尽量带 etag）
+ * - `null`：确定不存在
+ * - `undefined`：SDK 不具备可用的校验能力，由调用方决定是否信任客户端
+ */
+export async function safeGetMetadata(
+  store: Store,
+  key: string,
+): Promise<{ etag?: string } | null | undefined> {
+  try {
+    const metadata = await store.getMetadata(key, { consistency: 'strong' });
+    return metadata ?? null;
+  } catch (error) {
+    console.warn('[blob-files] getMetadata(strong) 不可用', error);
+  }
+  try {
+    const metadata = await store.getMetadata(key);
+    return metadata ?? null;
+  } catch (error) {
+    console.warn('[blob-files] getMetadata 不可用', error);
+  }
+  try {
+    const result = await store.getWithHeaders(key);
+    if (!result) return null;
+    const headers = result.headers ?? {};
+    const etag = headers.etag ?? headers.ETag;
+    return { etag: typeof etag === 'string' ? etag : undefined };
+  } catch (error) {
+    console.warn('[blob-files] 存在性校验不可用，交由调用方决定', error);
+    return undefined;
+  }
+}
+
+/** 读取对象流；强一致不可用时退回默认一致性 */
+export async function safeGetStream(store: Store, key: string): Promise<ReadableStream | null> {
+  try {
+    return await store.get(key, { type: 'stream', consistency: 'strong' });
+  } catch (error) {
+    console.warn('[blob-files] 强一致读取失败，退回默认一致性', key, error);
+    return await store.get(key, { type: 'stream' });
+  }
+}
+
 export async function writeMeta(store: Store, key: string, meta: FileMeta): Promise<void> {
   await store.setJSON(metaKeyOf(key), meta);
 }
 
 /** 列出文件（含元信息）；元信息缺失时用 key 兜底，保证列表不空窗 */
 export async function listFiles(store: Store, limit = MAX_LIST): Promise<FileItem[]> {
-  const { blobs } = await store.list({
-    prefix: FILE_PREFIX,
-    limit,
-    consistency: 'strong',
-  });
+  let blobs: { key: string; etag: string }[];
+  try {
+    const result = await store.list({ prefix: FILE_PREFIX, limit, consistency: 'strong' });
+    blobs = result.blobs;
+  } catch (error) {
+    console.warn('[blob-files] 强一致列表失败，退回默认一致性', error);
+    const result = await store.list({ prefix: FILE_PREFIX, limit });
+    blobs = result.blobs;
+  }
 
   const keys = blobs
     .map((blob) => blob.key)

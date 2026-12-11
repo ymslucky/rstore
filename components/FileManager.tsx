@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ChangeEvent, DragEvent } from "react";
@@ -21,10 +21,13 @@ import {
   completeUpload,
   downloadHref,
   listFiles,
+  MAX_SERVER_UPLOAD_BYTES,
   messageOf,
   putToPresignedUrl,
   removeFile,
   requestUpload,
+  shouldTryServerFallback,
+  uploadFileViaServer,
 } from "@/lib/client-api";
 import { cn } from "@/lib/cn";
 import { formatBytes, formatTime, kindOf, type FileKind } from "@/lib/format";
@@ -123,41 +126,65 @@ export function FileManager() {
     setTasks((previous) => previous.filter((task) => task.id !== id));
   }, []);
 
+  const finishUpload = useCallback(
+    (task: UploadTask, item: FileItem) => {
+      patchTask(task.id, { phase: "saving", progress: 100 });
+      setFiles((previous) => [item, ...previous.filter((entry) => entry.key !== item.key)]);
+      setError(null);
+      window.setTimeout(() => dismissTask(task.id), 1200);
+    },
+    [dismissTask, patchTask],
+  );
+
   const uploadOne = useCallback(
     async (task: UploadTask, file: File) => {
       try {
         patchTask(task.id, { phase: "uploading", progress: 3 });
-        const ticket = await requestUpload({
-          name: file.name,
-          size: file.size,
-          type: file.type,
-        });
 
-        await putToPresignedUrl({
-          url: ticket.url,
-          file,
-          contentType: ticket.contentType,
-          onProgress: (percent) =>
-            patchTask(task.id, { progress: Math.min(92, Math.max(3, Math.round(percent * 0.9))) }),
-        });
+        let item: FileItem;
+        try {
+          // 正常路径：领取预签名地址，浏览器直传存储。
+          const ticket = await requestUpload({
+            name: file.name,
+            size: file.size,
+            type: file.type,
+          });
 
-        patchTask(task.id, { phase: "saving", progress: 96 });
-        const { file: item } = await completeUpload({
-          key: ticket.key,
-          name: file.name,
-          size: file.size,
-          type: ticket.contentType,
-        });
+          await putToPresignedUrl({
+            url: ticket.url,
+            file,
+            contentType: ticket.contentType,
+            onProgress: (percent) =>
+              patchTask(task.id, {
+                progress: Math.min(92, Math.max(3, Math.round(percent * 0.9))),
+              }),
+          });
 
-        patchTask(task.id, { phase: "saving", progress: 100 });
-        setFiles((previous) => [item, ...previous.filter((entry) => entry.key !== item.key)]);
-        setError(null);
-        window.setTimeout(() => dismissTask(task.id), 1200);
+          patchTask(task.id, { phase: "saving", progress: 96 });
+          item = (
+            await completeUpload({
+              key: ticket.key,
+              name: file.name,
+              size: file.size,
+              type: ticket.contentType,
+            })
+          ).file;
+        } catch (directError) {
+          // 兜底路径：直传被网络策略/跨域拦截时，改由服务端中转（有体量上限）。
+          if (!shouldTryServerFallback(directError) || file.size > MAX_SERVER_UPLOAD_BYTES) {
+            throw directError;
+          }
+          console.warn("[RStore] 直传失败，改用服务端中转", directError);
+          patchTask(task.id, { phase: "uploading", progress: 40 });
+          item = (await uploadFileViaServer(file)).file;
+        }
+
+        finishUpload(task, item);
       } catch (uploadError) {
         patchTask(task.id, { phase: "error", error: messageOf(uploadError) });
       }
     },
-    [dismissTask, patchTask],
+    [finishUpload, patchTask],
   );
 
   const startUpload = useCallback(

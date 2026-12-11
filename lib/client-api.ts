@@ -81,6 +81,43 @@ export function requestUpload(file: { name: string; size: number; type: string }
   return postJson<UploadTicket>("/api/files/upload-url", file);
 }
 
+/** 直传失败时是否值得改走服务端中转（配额/超限/参数类错误重试也没用） */
+export function shouldTryServerFallback(error: unknown): boolean {
+  if (!(error instanceof ApiError)) return false;
+  if (error.code.startsWith("UPLOAD_")) return true;
+  return (
+    error.code === "NETWORK_ERROR" ||
+    error.code === "ENDPOINT_UNAVAILABLE" ||
+    error.code === "HTTP_ERROR"
+  );
+}
+
+/** 服务端中转通道的体量上限，需与 cloud-functions 侧的 MAX_SERVER_UPLOAD_BYTES 保持一致 */
+export const MAX_SERVER_UPLOAD_BYTES = 4 * 1024 * 1024;
+
+/** 兜底上传：文件字节经 Cloud Function 中转写入存储（用于直传被网络/跨域拦截时） */
+export async function uploadFileViaServer(file: File): Promise<{ file: FileItem }> {
+  const query = new URLSearchParams({
+    name: file.name,
+    type: file.type || "application/octet-stream",
+    size: String(file.size),
+  });
+
+  let response: Response;
+  try {
+    response = await fetch(`/api/files/upload?${query.toString()}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/octet-stream" },
+      body: file,
+    });
+  } catch {
+    throw new ApiError("NETWORK_ERROR", "网络连接失败，请检查网络后重试。", 0);
+  }
+
+  if (!response.ok) throw await toApiError(response);
+  return (await response.json()) as { file: FileItem };
+}
+
 export function completeUpload(payload: {
   key: string;
   name: string;

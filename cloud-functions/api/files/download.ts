@@ -5,6 +5,7 @@ import {
   getFilesStore,
   isManagedKey,
   readMeta,
+  safeGetStream,
 } from '../../_lib/blob-files';
 
 type FunctionContext = {
@@ -24,7 +25,7 @@ export async function onRequestGet(context: FunctionContext): Promise<Response> 
 
   try {
     const store = getFilesStore();
-    const stream = await store.get(key, { type: 'stream', consistency: 'strong' });
+    const stream = await safeGetStream(store, key);
     if (!stream) {
       return fail('FILE_NOT_FOUND', '文件不存在或已被删除。', 404);
     }
