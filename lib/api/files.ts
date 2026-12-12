@@ -1,4 +1,4 @@
-import type { FileItem, ListFilesResponse } from "../contracts";
+import type { FileItem, ListFilesResponse, PreviewResponse } from "../contracts";
 import { ApiError, postJson, request } from "./http";
 
 export type UploadTicket = {
@@ -10,8 +10,12 @@ export type UploadTicket = {
   size: number;
 };
 
-export function listFiles(): Promise<ListFilesResponse> {
-  return request<ListFilesResponse>("/api/files", { cache: "no-store" });
+export function listFiles(options: { cursor?: string; limit?: number } = {}): Promise<ListFilesResponse> {
+  const query = new URLSearchParams();
+  if (options.cursor) query.set("cursor", options.cursor);
+  if (options.limit) query.set("limit", String(options.limit));
+  const suffix = query.size > 0 ? `?${query.toString()}` : "";
+  return request<ListFilesResponse>(`/api/files${suffix}`, { cache: "no-store" });
 }
 
 export function requestUpload(file: {
@@ -31,8 +35,29 @@ export function completeUpload(payload: {
   return postJson<{ file: FileItem }>("/api/files/complete", payload);
 }
 
+export function renameFile(key: string, name: string): Promise<{ file: FileItem }> {
+  return request<{ file: FileItem }>("/api/files", {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ key, name }),
+  });
+}
+
+export function batchDeleteFiles(keys: string[]): Promise<{ deleted: string[]; failed: unknown[] }> {
+  return postJson<{ deleted: string[]; failed: unknown[] }>("/api/files/batch-delete", { keys });
+}
+
+export function previewText(key: string): Promise<PreviewResponse> {
+  return request<PreviewResponse>(`/api/files/preview?key=${encodeURIComponent(key)}`, {
+    cache: "no-store",
+  });
+}
+
 /** 兜底上传：文件字节经 Cloud Function 中转写入存储（用于直传被网络/跨域拦截时） */
-export async function uploadFileViaServer(file: File): Promise<{ file: FileItem }> {
+export async function uploadFileViaServer(
+  file: File,
+  signal?: AbortSignal,
+): Promise<{ file: FileItem }> {
   const query = new URLSearchParams({
     name: file.name,
     type: file.type || "application/octet-stream",
@@ -45,8 +70,12 @@ export async function uploadFileViaServer(file: File): Promise<{ file: FileItem 
       method: "POST",
       headers: { "Content-Type": "application/octet-stream" },
       body: file,
+      signal,
     });
-  } catch {
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError") {
+      throw new ApiError("UPLOAD_ABORTED", "上传已取消。", 0);
+    }
     throw new ApiError("NETWORK_ERROR", "网络连接失败，请检查网络后重试。", 0);
   }
 
@@ -63,6 +92,8 @@ export function removeFile(key: string): Promise<{ ok: boolean; key: string }> {
   );
 }
 
-export function downloadHref(key: string): string {
-  return `/api/files/download?key=${encodeURIComponent(key)}`;
+export function downloadHref(key: string, options: { inline?: boolean } = {}): string {
+  const query = new URLSearchParams({ key });
+  if (options.inline) query.set("disposition", "inline");
+  return `/api/files/download?${query.toString()}`;
 }

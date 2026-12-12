@@ -1,9 +1,10 @@
 import type {
   Existence,
   FileStore,
+  ListOptions,
+  ListResult,
   PresignOptions,
   PresignResult,
-  StoredObject,
 } from '../ports/file-store';
 
 type Entry = { body?: ArrayBuffer; json?: unknown };
@@ -24,14 +25,17 @@ export class MemoryFileStore implements FileStore {
     this.config = config;
   }
 
-  async list(prefix: string, limit: number): Promise<StoredObject[]> {
+  async list(prefix: string, options: ListOptions): Promise<ListResult> {
     if (this.config.failList) throw this.config.failList;
-    return [...this.entries.keys()]
-      .filter((key) => key.startsWith(prefix))
-      .slice(0, limit)
-      .map((key) => ({ key }));
+    const all = [...this.entries.keys()].filter((key) => key.startsWith(prefix));
+    const offset = options.cursor ? Number(options.cursor) : 0;
+    const page = all.slice(offset, offset + options.limit);
+    const nextOffset = offset + options.limit;
+    return {
+      objects: page.map((key) => ({ key })),
+      nextCursor: nextOffset < all.length ? String(nextOffset) : undefined,
+    };
   }
-
   async head(key: string): Promise<Existence> {
     return this.entries.has(key) ? 'present' : 'absent';
   }

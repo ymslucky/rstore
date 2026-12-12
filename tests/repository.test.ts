@@ -1,4 +1,4 @@
-import assert from 'node:assert/strict';
+﻿import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
 import { MemoryFileStore } from '../cloud-functions/_lib/adapters/memory';
@@ -28,7 +28,7 @@ describe('FileRepository', () => {
       uploadedAt: 200,
     });
 
-    const items = await repo.list(200);
+    const { items } = await repo.list({ limit: 200 });
     assert.deepEqual(
       items.map((item) => item.name),
       ['B.png', 'A.png'],
@@ -43,7 +43,7 @@ describe('FileRepository', () => {
     const { store, repo } = makeRepo();
     store.seedBinary('files/2026/12/orphan.png', 'x');
 
-    const items = await repo.list(200);
+    const { items } = await repo.list({ limit: 200 });
     assert.equal(items.length, 1);
     assert.equal(items[0].name, 'orphan.png');
     assert.equal(items[0].size, 0);
@@ -94,7 +94,7 @@ describe('FileRepository', () => {
     }
 
     const repo = new FileRepository(store);
-    await repo.list(200);
+    await repo.list({ limit: 200 });
     assert.ok(store.maxActive <= 8, `并发 ${store.maxActive} 超过上限`);
   });
 });

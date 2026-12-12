@@ -1,4 +1,4 @@
-import assert from 'node:assert/strict';
+﻿import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
 import { MemoryFileStore } from '../cloud-functions/_lib/adapters/memory';
@@ -205,5 +205,66 @@ describe('delete / download', () => {
     const target = await service.download('files/2026/12/d.png');
     assert.equal(target.name, '下载.png');
     assert.equal(target.type, 'image/png');
+  });
+});
+
+describe('rename / batchDelete / list 分页', () => {
+  it('重命名只改主名并保留扩展名', async () => {
+    const { store, service } = makeService();
+    store.seedBinary('files/2026/12/a.png', 'x');
+    await store.writeJson('files/2026/12/a.png.meta.json', {
+      name: 'a.png', size: 1, type: 'image/png', uploadedAt: 1,
+    });
+
+    const item = await service.rename({ key: 'files/2026/12/a.png', name: '新名字.png' });
+    assert.equal(item.name, '新名字.png');
+    assert.equal(((await store.readJson('files/2026/12/a.png.meta.json')) as { name: string }).name, '新名字.png');
+  });
+
+  it('非法主名报 INVALID_NAME', async () => {
+    const { store, service } = makeService();
+    store.seedBinary('files/2026/12/a.png', 'x');
+    await rejectsWith(service.rename({ key: 'files/2026/12/a.png', name: '   ' }), 'INVALID_NAME', 400);
+  });
+
+  it('批量删除返回成功与失败明细', async () => {
+    const { store, service } = makeService();
+    store.seedBinary('files/2026/12/a.png', 'x');
+    store.seedBinary('files/2026/12/b.png', 'x');
+
+    const result = await service.batchDelete({ keys: ['files/2026/12/a.png', 'files/2026/12/b.png', 'bad-key'] });
+    assert.equal(result.deleted.length, 2);
+    assert.equal(result.failed.length, 1);
+    assert.equal(store.has('files/2026/12/a.png'), false);
+  });
+
+  it('批量删除超过上限报 BATCH_TOO_LARGE', async () => {
+    const { service } = makeService();
+    const keys = Array.from({ length: 51 }, (_, index) => `files/2026/12/${index}.png`);
+    await rejectsWith(service.batchDelete({ keys }), 'BATCH_TOO_LARGE', 400);
+  });
+
+  it('分页返回 nextCursor', async () => {
+    const { store, service } = makeService();
+    for (let index = 0; index < 3; index += 1) store.seedBinary(`files/2026/12/${index}.png`, 'x');
+
+    const first = await service.list({ limit: 2 });
+    assert.equal(first.files.length, 2);
+    assert.ok(first.nextCursor);
+    const second = await service.list({ limit: 2, cursor: first.nextCursor });
+    assert.equal(second.files.length, 1);
+    assert.equal(second.nextCursor, undefined);
+  });
+
+  it('文本预览截断并拒绝非文本类型', async () => {
+    const { store, service } = makeService();
+    store.seedBinary('files/2026/12/a.txt', 'hello');
+    await store.writeJson('files/2026/12/a.txt.meta.json', {
+      name: 'a.txt', size: 5, type: 'text/plain', uploadedAt: 1,
+    });
+    assert.equal((await service.preview({ key: 'files/2026/12/a.txt' })).text, 'hello');
+
+    store.seedBinary('files/2026/12/a.png', 'x');
+    await rejectsWith(service.preview({ key: 'files/2026/12/a.png' }), 'PREVIEW_UNSUPPORTED', 415);
   });
 });

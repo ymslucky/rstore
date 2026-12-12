@@ -1,6 +1,6 @@
 /**
- * 客户端与服务端共享的契约：文件模型、错误信封、设置项与默认值。
- * 只放「事实」，不放实现；应用内设置以这里为默认值与校验边界。
+ * 客户端与服务端共享的契约：文件模型、错误信封、设置项、分页与预览上限。
+ * 只放「事实」，不放实现。
  */
 
 export type FileMeta = {
@@ -15,18 +15,10 @@ export type FileItem = FileMeta & { key: string };
 
 export type ApiFailure = { error: { code: string; message: string } };
 
-/**
- * 应用内可配置项（保存在存储中，由界面修改）。
- * maxProxyBytes 为 0 表示关闭服务端中转兜底。
- */
 export type AppSettings = {
-  /** 直传允许的单文件上限 */
   maxFileBytes: number;
-  /** 服务端中转允许的单文件上限；0 表示禁用中转 */
   maxProxyBytes: number;
-  /** 单次列表最多返回的文件数 */
   maxList: number;
-  /** 预签名地址有效期（秒） */
   uploadUrlTtlSeconds: number;
 };
 
@@ -41,7 +33,6 @@ export const DEFAULT_SETTINGS: AppSettings = {
   uploadUrlTtlSeconds: 600,
 };
 
-/** 设置项的合法区间；前后端共用，避免各自写一套 */
 export const SETTINGS_BOUNDS = {
   maxFileBytes: { min: 1024 * 1024, max: 25 * 1024 * 1024 },
   maxProxyBytes: { min: 0, max: 5 * 1024 * 1024 },
@@ -49,11 +40,23 @@ export const SETTINGS_BOUNDS = {
   uploadUrlTtlSeconds: { min: 60, max: 3600 },
 } as const;
 
-/** 错误码：客户端按码做行为判断，界面只展示 message */
+/** 列表一页最多返回条数（也是服务端装配上限） */
+export const LIST_PAGE_SIZE = 50;
+
+/** 批量删除单次上限 */
+export const BATCH_DELETE_MAX = 50;
+
+/** 文本预览最多读取字节数 */
+export const PREVIEW_MAX_BYTES = 256 * 1024;
+
+/** 前端打包 ZIP 的总量上限（超过则禁止打包） */
+export const ZIP_MAX_BYTES = 100 * 1024 * 1024;
+
 export const API_ERROR_CODES = {
   invalidBody: 'INVALID_BODY',
   invalidKey: 'INVALID_KEY',
   invalidSize: 'INVALID_SIZE',
+  invalidName: 'INVALID_NAME',
   invalidSettings: 'INVALID_SETTINGS',
   fileTooLarge: 'FILE_TOO_LARGE',
   proxyTooLarge: 'FALLBACK_TOO_LARGE',
@@ -63,6 +66,8 @@ export const API_ERROR_CODES = {
   fileNotFound: 'FILE_NOT_FOUND',
   presignFailed: 'PRESIGN_FAILED',
   presignUnsupported: 'PRESIGN_UNSUPPORTED',
+  previewUnsupported: 'PREVIEW_UNSUPPORTED',
+  batchTooLarge: 'BATCH_TOO_LARGE',
   listFailed: 'LIST_FAILED',
   deleteFailed: 'DELETE_FAILED',
   completeFailed: 'COMPLETE_FAILED',
@@ -77,8 +82,22 @@ export const API_ERROR_CODES = {
 
 export type ApiErrorCode = (typeof API_ERROR_CODES)[keyof typeof API_ERROR_CODES];
 
-/** 列表响应：文件 + 生效设置（客户端不再硬编码上限） */
+/** 列表响应：文件 + 生效设置 + 下一页游标 */
 export type ListFilesResponse = {
   files: FileItem[];
   limits: FileLimits;
+  nextCursor?: string;
 };
+
+export type RenameFileRequest = { key: string; name: string };
+
+export type BatchDeleteResponse = {
+  deleted: string[];
+  failed: { key: string; code: string; message: string }[];
+};
+
+export type PreviewResponse = { text: string; truncated: boolean };
+
+export type SortKey = 'recent' | 'oldest' | 'name' | 'size';
+
+export type FileKind = 'image' | 'code' | 'archive' | 'doc' | 'file';

@@ -32,14 +32,19 @@ const KIND_TINT: Record<FileKind, string> = {
   file: "bg-paper-deep text-ink-muted",
 };
 
-/** 单个文件行：图标、名称/大小/时间、下载与删除（二次确认在行内完成） */
 export function FileRow({
   file,
+  selected,
   deleting,
+  onToggle,
+  onPreview,
   onDelete,
 }: {
   file: FileItem;
+  selected: boolean;
   deleting: boolean;
+  onToggle: (key: string) => void;
+  onPreview: (key: string) => void;
   onDelete: (key: string) => Promise<void>;
 }) {
   const [confirming, setConfirming] = useState(false);
@@ -49,25 +54,41 @@ export function FileRow({
   return (
     <li
       className={cn(
-        "group flex items-center gap-4 px-5 py-4 transition-colors duration-200 hover:bg-paper/70 sm:px-6",
+        "group flex items-center gap-3 px-4 py-4 transition-colors duration-200 hover:bg-paper/70 sm:px-6",
         deleting && "opacity-40",
+        selected && "bg-accent-soft/40",
       )}
     >
-      <span className={cn("grid size-10 shrink-0 place-items-center rounded-[12px]", KIND_TINT[kind])}>
+      <input
+        type="checkbox"
+        checked={selected}
+        onChange={() => onToggle(file.key)}
+        aria-label={`选择 ${file.name}`}
+        className="size-4 shrink-0 accent-accent"
+      />
+      <button
+        type="button"
+        onClick={() => onPreview(file.key)}
+        className={cn("grid size-10 shrink-0 place-items-center rounded-[12px]", KIND_TINT[kind])}
+        aria-label={`预览 ${file.name}`}
+      >
         <KindIcon className="size-[18px]" />
-      </span>
-
+      </button>
       <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-medium text-ink" title={file.name}>
+        <button
+          type="button"
+          onClick={() => onPreview(file.key)}
+          className="block max-w-full truncate text-left text-sm font-medium text-ink hover:underline"
+          title={file.name}
+        >
           {file.name}
-        </p>
+        </button>
         <p className="mt-0.5 flex items-center gap-2 font-mono text-[11px] tabular-nums text-ink-muted">
           <span>{formatBytes(file.size)}</span>
           <span className="text-line-strong">·</span>
           <span>{formatTime(file.uploadedAt)}</span>
         </p>
       </div>
-
       <div className="flex shrink-0 items-center gap-1.5">
         {confirming ? (
           <>
@@ -95,10 +116,9 @@ export function FileRow({
               href={downloadHref(file.key)}
               download={file.name}
               aria-label={`下载 ${file.name}`}
-              className="inline-flex items-center gap-1.5 rounded-full border border-line px-2.5 py-1.5 text-xs text-ink-soft transition-colors hover:border-line-strong hover:bg-paper hover:text-ink sm:px-3"
+              className="grid size-8 place-items-center rounded-full text-ink-muted transition-colors hover:bg-paper hover:text-ink"
             >
-              <IconDownload className="size-3.5" />
-              <span className="hidden sm:inline">下载</span>
+              <IconDownload className="size-4" />
             </a>
             <button
               type="button"

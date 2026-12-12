@@ -5,9 +5,14 @@ import type { FileItem } from "../contracts";
 /** 上传流程依赖，便于在测试中替换为假实现 */
 export type UploadDeps = {
   presign(file: File): Promise<UploadTicket>;
-  put(file: File, ticket: UploadTicket, onProgress: (percent: number) => void): Promise<void>;
+  put(
+    file: File,
+    ticket: UploadTicket,
+    onProgress: (percent: number) => void,
+    signal?: AbortSignal,
+  ): Promise<void>;
   complete(file: File, ticket: UploadTicket): Promise<FileItem>;
-  proxy(file: File): Promise<FileItem>;
+  proxy(file: File, signal?: AbortSignal): Promise<FileItem>;
 };
 
 /** 生效设置中与上传相关的部分 */
@@ -33,18 +38,20 @@ export async function uploadFile(
   deps: UploadDeps,
   policy: UploadPolicy,
   onProgress: (percent: number) => void = () => {},
+  signal?: AbortSignal,
 ): Promise<FileItem> {
   try {
     const ticket = await deps.presign(file);
-    await deps.put(file, ticket, onProgress);
+    await deps.put(file, ticket, onProgress, signal);
     return await deps.complete(file, ticket);
   } catch (directError) {
+    if (signal?.aborted) throw directError;
     const canFallback =
       isTransportFailure(directError) &&
       policy.maxProxyBytes > 0 &&
       file.size <= policy.maxProxyBytes;
     if (!canFallback) throw directError;
     console.warn("[RStore] 直传失败，改用服务端中转", directError);
-    return deps.proxy(file);
+    return deps.proxy(file, signal);
   }
 }

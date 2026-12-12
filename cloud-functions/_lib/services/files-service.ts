@@ -1,19 +1,31 @@
 import {
   API_ERROR_CODES,
+  BATCH_DELETE_MAX,
+  LIST_PAGE_SIZE,
+  PREVIEW_MAX_BYTES,
+  type BatchDeleteResponse,
   type FileItem,
   type FileMeta,
   type ListFilesResponse,
+  type PreviewResponse,
   type AppSettings,
 } from '../../../lib/contracts';
 import { megabytes } from '../config';
 import {
+  fallbackNameOf,
   isManagedKey,
+  isTextType,
   normalizeContentType,
   sanitizeFileName,
+  withBaseName,
 } from '../domain/file';
 import { AppError } from '../domain/errors';
 import { FileRepository } from '../repositories/file-repository';
 import type { FileStore } from '../ports/file-store';
+import { mapWithConcurrency } from '../utils/concurrency';
+import { readStreamLimited } from '../utils/stream';
+
+const BATCH_DELETE_CONCURRENCY = 4;
 
 export type UploadTicket = {
   key: string;
@@ -47,6 +59,12 @@ function requireManagedKey(value: unknown): string {
   return value;
 }
 
+function resolvePageSize(input: unknown, maxList: number): number {
+  const numeric = typeof input === 'number' ? input : Number(input);
+  if (!Number.isFinite(numeric)) return Math.max(1, Math.min(LIST_PAGE_SIZE, maxList));
+  return Math.max(1, Math.min(maxList, Math.trunc(numeric)));
+}
+
 /**
  * 用例层：唯一知道「上传分几步、元信息怎么记、生效设置是什么」的地方。
  * handler 只负责解析请求与返回响应。
@@ -72,11 +90,13 @@ export function createFilesService(store: FileStore, settings: AppSettings) {
   return {
     limits: settings,
 
-    async list(): Promise<ListFilesResponse> {
-      return {
-        files: await repository.list(settings.maxList),
-        limits: settings,
-      };
+    async list(input: { limit?: unknown; cursor?: unknown } = {}): Promise<ListFilesResponse> {
+      const cursor = typeof input.cursor === 'string' && input.cursor ? input.cursor : undefined;
+      const page = await repository.list({
+        limit: resolvePageSize(input.limit, settings.maxList),
+        cursor,
+      });
+      return { files: page.items, limits: settings, nextCursor: page.nextCursor };
     },
 
     async requestUpload(input: {
@@ -187,10 +207,86 @@ export function createFilesService(store: FileStore, settings: AppSettings) {
       return item;
     },
 
+    async rename(input: { key?: unknown; name?: unknown }): Promise<FileItem> {
+      const key = requireManagedKey(input.key);
+      const existing = await repository.readMeta(key);
+      const currentName = existing?.name ?? fallbackNameOf(key);
+      const item: FileItem = {
+        key,
+        name: withBaseName(currentName, input.name),
+        size: existing?.size ?? 0,
+        type: existing?.type ?? 'application/octet-stream',
+        uploadedAt: existing?.uploadedAt ?? Date.now(),
+        etag: existing?.etag,
+      };
+      await repository.writeMeta(key, {
+        name: item.name,
+        size: item.size,
+        type: item.type,
+        uploadedAt: item.uploadedAt,
+        etag: item.etag,
+      });
+      return item;
+    },
+
     async delete(key: unknown): Promise<{ key: string }> {
       const managedKey = requireManagedKey(key);
       await repository.remove(managedKey);
       return { key: managedKey };
+    },
+
+    async batchDelete(input: { keys?: unknown }): Promise<BatchDeleteResponse> {
+      const keys = input.keys;
+      if (!Array.isArray(keys)) {
+        throw new AppError(API_ERROR_CODES.invalidBody, '缺少要删除的文件列表。', 400);
+      }
+      if (keys.length === 0) {
+        throw new AppError(API_ERROR_CODES.invalidBody, '请选择要删除的文件。', 400);
+      }
+      if (keys.length > BATCH_DELETE_MAX) {
+        throw new AppError(
+          API_ERROR_CODES.batchTooLarge,
+          `一次最多删除 ${BATCH_DELETE_MAX} 个文件。`,
+          400,
+        );
+      }
+
+      const deleted: string[] = [];
+      const failed: BatchDeleteResponse['failed'] = [];
+      await mapWithConcurrency(keys, BATCH_DELETE_CONCURRENCY, async (rawKey) => {
+        if (!isManagedKey(rawKey)) {
+          failed.push({ key: String(rawKey), code: API_ERROR_CODES.invalidKey, message: '文件标识不合法。' });
+          return;
+        }
+        try {
+          await repository.remove(rawKey);
+          deleted.push(rawKey);
+        } catch (error) {
+          const appError =
+            error instanceof AppError
+              ? error
+              : new AppError(API_ERROR_CODES.deleteFailed, '删除失败，请稍后重试。', 500);
+          failed.push({ key: rawKey, code: appError.code, message: appError.message });
+        }
+      });
+
+      return { deleted, failed };
+    },
+
+    async preview(input: { key?: unknown }): Promise<PreviewResponse> {
+      const key = requireManagedKey(input.key);
+      const meta = await repository.readMeta(key);
+      const name = meta?.name ?? fallbackNameOf(key);
+      const type = meta?.type ?? 'application/octet-stream';
+      if (!isTextType(name, type)) {
+        throw new AppError(API_ERROR_CODES.previewUnsupported, '该类型暂不支持预览。', 415);
+      }
+      const stream = await repository.open(key);
+      if (!stream) {
+        throw new AppError(API_ERROR_CODES.fileNotFound, '文件不存在或已被删除。', 404);
+      }
+      const { bytes, truncated } = await readStreamLimited(stream, PREVIEW_MAX_BYTES);
+      return { text: new TextDecoder('utf-8', { fatal: false }).decode(bytes), truncated };
     },
 
     async download(key: unknown): Promise<DownloadTarget> {

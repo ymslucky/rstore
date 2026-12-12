@@ -13,6 +13,11 @@ import { mapWithConcurrency } from '../utils/concurrency';
 /** 列表读取元信息时的并发上限，避免一次打出几百个存储请求 */
 const META_READ_CONCURRENCY = 8;
 
+export type ListPage = {
+  items: FileItem[];
+  nextCursor?: string;
+};
+
 export class FileRepository {
   constructor(private readonly store: FileStore) {}
 
@@ -20,11 +25,9 @@ export class FileRepository {
     return createFileKey(name);
   }
 
-  async list(limit: number): Promise<FileItem[]> {
-    const objects = await this.store.list('files/', limit);
-    const keys = objects
-      .map((object) => object.key)
-      .filter((key) => !key.endsWith('.meta.json'));
+  async list(options: { limit: number; cursor?: string }): Promise<ListPage> {
+    const { objects, nextCursor } = await this.store.list('files/', options);
+    const keys = objects.map((object) => object.key).filter((key) => !key.endsWith('.meta.json'));
 
     const items = await mapWithConcurrency(keys, META_READ_CONCURRENCY, async (key) => {
       const meta = await this.readMeta(key);
@@ -38,7 +41,10 @@ export class FileRepository {
       } satisfies FileItem;
     });
 
-    return items.sort((left, right) => right.uploadedAt - left.uploadedAt);
+    return {
+      items: items.sort((left, right) => right.uploadedAt - left.uploadedAt),
+      nextCursor,
+    };
   }
 
   /** 元信息缺失或损坏都返回 null：列表不能因为元信息坏了而整体失败 */

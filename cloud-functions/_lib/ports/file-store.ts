@@ -5,6 +5,16 @@
 
 export type StoredObject = { key: string };
 
+export type ListOptions = {
+  limit: number;
+  cursor?: string;
+};
+
+export type ListResult = {
+  objects: StoredObject[];
+  nextCursor?: string;
+};
+
 /** 存在性三态：未知用于「存储不提供校验能力」的降级场景 */
 export type Existence = 'present' | 'absent' | 'unknown';
 
@@ -15,7 +25,7 @@ export type PresignOptions = { contentType?: string; expireSeconds?: number };
 export type PresignResult = { url: string; expiresAt: number };
 
 export interface FileStore {
-  list(prefix: string, limit: number): Promise<StoredObject[]>;
+  list(prefix: string, options: ListOptions): Promise<ListResult>;
   head(key: string): Promise<Existence>;
   put(key: string, body: ArrayBuffer | ReadableStream, options?: PutOptions): Promise<void>;
   open(key: string): Promise<ReadableStream | null>;

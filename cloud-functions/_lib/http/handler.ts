@@ -86,12 +86,16 @@ export function queryParam(context: FunctionContext, name: string): string | nul
   return new URL(context.request.url).searchParams.get(name);
 }
 
-/** 中文文件名用 RFC 5987 编码，并强制附件下载 */
-export function attachmentHeaders(name: string, type: string): Record<string, string> {
+/** 中文文件名用 RFC 5987 编码；inline 用于预览，其余强制附件下载 */
+export function attachmentHeaders(
+  name: string,
+  type: string,
+  inline = false,
+): Record<string, string> {
   const ascii = name.replace(/[^\x20-\x7e]/g, '_').replace(/["\\]/g, '_');
   return {
     'Content-Type': type || 'application/octet-stream',
-    'Content-Disposition': `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(name)}`,
+    'Content-Disposition': `${inline ? 'inline' : 'attachment'}; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(name)}`,
     'Cache-Control': 'private, max-age=0, must-revalidate',
     'X-Content-Type-Options': 'nosniff',
   };

@@ -10,9 +10,10 @@ import { AppError } from '../domain/errors';
 import type {
   Existence,
   FileStore,
+  ListOptions,
+  ListResult,
   PresignOptions,
   PresignResult,
-  StoredObject,
 } from '../ports/file-store';
 
 /** SDK 错误 → 业务错误；非预期错误原样抛出，由 HTTP 中间件兜底 */
@@ -50,19 +51,27 @@ export class EdgeOneBlobStore implements FileStore {
     this.store = getStore(storeName);
   }
 
-  async list(prefix: string, limit: number): Promise<StoredObject[]> {
+  async list(prefix: string, options: ListOptions): Promise<ListResult> {
+    const run = (withStrongConsistency: boolean) =>
+      this.store.list({
+        prefix,
+        limit: options.limit,
+        cursor: options.cursor,
+        paginate: false,
+        ...(withStrongConsistency ? { consistency: 'strong' as const } : {}),
+      });
+
     return guard(async () => {
       try {
-        const result = await this.store.list({ prefix, limit, consistency: 'strong' });
-        return result.blobs.map((blob) => ({ key: blob.key }));
+        const result = await run(true);
+        return { objects: result.blobs.map((blob) => ({ key: blob.key })), nextCursor: result.cursor };
       } catch (error) {
         console.warn('[blob] 强一致列表失败，退回默认一致性', error);
-        const result = await this.store.list({ prefix, limit });
-        return result.blobs.map((blob) => ({ key: blob.key }));
+        const result = await run(false);
+        return { objects: result.blobs.map((blob) => ({ key: blob.key })), nextCursor: result.cursor };
       }
     });
   }
-
   async head(key: string): Promise<Existence> {
     return guard(async () => {
       try {

@@ -7,10 +7,11 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "tsx --test tests/domain.test.ts tests/repository.test.ts tests/service.test.ts tests/http.test.ts tests/settings.test.ts tests/uploader.test.ts"
+    "test": "tsx --test tests/domain.test.ts tests/repository.test.ts tests/service.test.ts tests/http.test.ts tests/settings.test.ts tests/uploader.test.ts tests/file-view.test.ts"
   },
   "dependencies": {
     "@edgeone/pages-blob": "^0.0.21",
+    "fflate": "^0.8.4",
     "next": "16.5.1",
     "react": "19.3.1",
     "react-dom": "19.3.1"

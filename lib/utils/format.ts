@@ -1,4 +1,4 @@
-export function formatBytes(bytes: number): string {
+﻿export function formatBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return "—";
   const units = ["B", "KB", "MB", "GB"];
   let value = bytes;
@@ -58,4 +58,10 @@ export function kindOf(name: string, type: string): FileKind {
     return "doc";
   }
   return "file";
+}
+
+/** 取扩展名（含点、小写）；无扩展名返回空串 */
+export function extensionOf(name: string): string {
+  const match = /\.[a-zA-Z0-9]{1,12}$/.exec(name);
+  return match ? match[0].toLowerCase() : "";
 }
