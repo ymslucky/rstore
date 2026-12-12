@@ -1,3 +1,5 @@
+﻿process.env.RSTORE_AUTH_DISABLED = '1';
+
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 

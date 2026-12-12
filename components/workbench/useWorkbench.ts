@@ -14,7 +14,7 @@ import {
 } from "@/lib/contracts";
 import { downloadAsZip, selectedTotalBytes } from "@/lib/download/zip";
 import { messageOf } from "@/lib/api/http";
-import { downloadHref as href } from "@/lib/api/files";
+import { createShareLink } from "@/lib/api/files";
 import { filterFiles, sortFiles, type KindFilter } from "@/lib/utils/file-view";
 import { useFileLibrary } from "@/components/file-manager/useFileLibrary";
 
@@ -106,11 +106,10 @@ export function useWorkbench() {
 
   const copyLink = useCallback(
     (file: FileItem) => {
-      const url = new URL(href(file.key), window.location.origin).href;
-      void navigator.clipboard
-        .writeText(url)
-        .then(() => library.pushToast("success", "下载链接已复制"))
-        .catch(() => library.pushToast("error", "复制失败，请手动下载"));
+      void createShareLink(file.key)
+        .then(({ url }) => navigator.clipboard.writeText(url))
+        .then(() => library.pushToast("success", "分享链接已复制（7 天有效）"))
+        .catch((error: unknown) => library.pushToast("error", messageOf(error)));
     },
     [library],
   );

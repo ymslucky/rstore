@@ -1,7 +1,8 @@
-import { API_ERROR_CODES, type ApiFailure } from '../../../lib/contracts';
+﻿import { API_ERROR_CODES, type ApiFailure } from '../../../lib/contracts';
 import { EdgeOneBlobStore } from '../adapters/edgeone-blob';
 import { STORE_NAME } from '../config';
 import { AppError, toAppError } from '../domain/errors';
+import { requireSession } from '../auth/session';
 import { SettingsRepository } from '../repositories/settings-repository';
 import type { FilesService } from '../services/files-service';
 import { createFilesService } from '../services/files-service';
@@ -53,10 +54,12 @@ export async function settingsService(context: FunctionContext): Promise<Setting
  */
 export function createHandler(
   run: (context: FunctionContext) => Promise<Response>,
+  options: { public?: boolean } = {},
 ): (context: FunctionContext) => Promise<Response> {
   return async (context) => {
     const id = requestId();
     try {
+      if (!options.public) requireSession(context);
       const response = await run(context);
       response.headers.set('X-Request-Id', id);
       return response;

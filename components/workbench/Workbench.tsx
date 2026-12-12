@@ -138,6 +138,15 @@ export function Workbench() {
             <IconSettings className="size-4" />
             设置
           </button>
+          <button
+            type="button"
+            onClick={() => {
+              void fetch("/api/auth/logout", { method: "POST" }).finally(() => window.location.reload());
+            }}
+            className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-xs text-ink-muted transition-colors hover:bg-raise hover:text-ink"
+          >
+            退出登录
+          </button>
           <p className="px-2 font-mono text-[11px] tabular-nums text-ink-muted">
             {library.files.length} 个文件 · {formatBytes(library.files.reduce((total, file) => total + file.size, 0))}
           </p>

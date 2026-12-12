@@ -52,7 +52,12 @@ export async function request<T>(url: string, init?: RequestInit): Promise<T> {
     throw new ApiError("NETWORK_ERROR", "网络连接失败，请检查网络后重试。", 0);
   }
 
-  if (!response.ok) throw await toApiError(response);
+  if (!response.ok) {
+    if (response.status === 401 && typeof window !== "undefined") {
+      window.dispatchEvent(new Event("rstore:unauthorized"));
+    }
+    throw await toApiError(response);
+  }
   return (await response.json()) as T;
 }
 

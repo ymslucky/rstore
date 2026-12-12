@@ -1,4 +1,4 @@
-import type { FileItem, ListFilesResponse, PreviewResponse } from "../contracts";
+﻿import type { FileItem, ListFilesResponse, PreviewResponse } from "../contracts";
 import { ApiError, postJson, request } from "./http";
 
 export type UploadTicket = {
@@ -96,4 +96,9 @@ export function downloadHref(key: string, options: { inline?: boolean } = {}): s
   const query = new URLSearchParams({ key });
   if (options.inline) query.set("disposition", "inline");
   return `/api/files/download?${query.toString()}`;
+}
+
+/** 生成只读分享链接（服务端签名，带有效期） */
+export function createShareLink(key: string, days = 7): Promise<{ url: string; expiresInDays: number }> {
+  return postJson<{ url: string; expiresInDays: number }>("/api/share", { key, days });
 }
