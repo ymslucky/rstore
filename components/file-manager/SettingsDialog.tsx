@@ -8,7 +8,8 @@ import {
   type AppSettings,
   type FileLimits,
 } from "@/lib/contracts";
-import { messageOf, updateSettings } from "@/lib/client-api";
+import { messageOf } from "@/lib/api/http";
+import { updateSettings } from "@/lib/api/settings";
 
 const BYTES_PER_MB = 1024 * 1024;
 

@@ -1,4 +1,4 @@
-# RStore
+﻿# RStore
 
 RStore 文件库：集中存放商品图片、设计素材与导出文件，随时上传、下载与整理。
 
@@ -24,23 +24,32 @@ RStore 文件库：集中存放商品图片、设计素材与导出文件，随�
 依赖方向单向：**HTTP → service → repository → port ← adapter**；界面只依赖共享契约与 API 客户端。
 
 ```
-lib/contracts.ts                   共享契约：文件模型、错误码、设置项默认值与边界
-lib/client-api.ts                  类型化 API 调用、直传与兜底上传
-components/FileManager.tsx         界面与上传编排
-components/SettingsDialog.tsx      应用内设置表单
-cloud-functions/api/files/*.ts     5 个文件路由
-cloud-functions/api/settings/      设置读写路由
+lib/
+  contracts.ts                     共享契约：文件模型、错误码、设置默认值与边界
+  api/http.ts                      传输层：请求、错误模型
+  api/files.ts                     文件 API：列表 / 签发 / 完成 / 中转 / 删除
+  api/settings.ts                  设置 API
+  upload/uploader.ts               上传编排：直传失败回退中转（可单测）
+  upload/put.ts                    预签名直传（XHR 进度）
+  utils/                           cn / format / id
+components/
+  file-manager/FileManager.tsx     页面组合（只做组装）
+  file-manager/useFileLibrary.ts   列表、上传队列、删除与设置状态
+  file-manager/UploadDropzone.tsx  拖拽/点击上传区
+  file-manager/UploadQueue.tsx     上传进度队列
+  file-manager/FileList.tsx        文件列表容器与空/错状态
+  file-manager/FileRow.tsx         单行文件操作
+  file-manager/SettingsDialog.tsx  应用内设置表单
+  Brand.tsx / icons.tsx            品牌与图标
+cloud-functions/api/               路由层（6 个薄 handler）
 cloud-functions/_lib/
   http/handler.ts                  统一外壳：request id、错误信封、结构化日志
-  services/files-service.ts        用例：列表 / 签发 / 中转 / 完成 / 删除 / 下载
-  services/settings-service.ts     用例：读取 / 严格校验后写入设置
-  repositories/file-repository.ts  元信息旁路、列表装配、读取并发上限
-  repositories/settings-repository.ts 设置持久化（存储 + 进程内 5s 缓存）
+  services/                        用例：files-service / settings-service
+  repositories/                    file-repository / settings-repository
   ports/file-store.ts              存储端口（不含任何厂商 API）
-  adapters/edgeone-blob.ts         EdgeOne Blob 适配器（一致性降级、SDK 错误翻译）
-  adapters/memory.ts               测试用内存适配器
-  domain/                          纯函数：key / 文件名 / MIME、设置归一化与校验、错误模型
-tests/                             44 个单元测试（node:test + tsx）
+  adapters/                        edgeone-blob / memory（测试用）
+  domain/                          纯函数：key/文件名/MIME、设置校验、错误模型
+tests/                             50 个单元测试（node:test + tsx）
 ```
 
 存储约定：
@@ -67,7 +76,7 @@ tests/                             44 个单元测试（node:test + tsx）
 ## 测试
 
 ```powershell
-cmd /c npm test        # node:test + tsx，44 个用例
+cmd /c npm test        # node:test + tsx，50 个用例
 cmd /c npm run lint    # ESLint
 cmd /c npm run build   # Next 构建 + TypeScript 检查
 ```
