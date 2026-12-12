@@ -10,8 +10,8 @@ import {
 export const onRequestGet = createHandler(async (context) => {
   const service = await filesService(context);
   const page = await service.list({
-    limit: Number(queryParam(context, 'limit')),
-    cursor: queryParam(context, 'cursor'),
+    limit: queryParam(context, "limit") ?? undefined,
+    cursor: queryParam(context, "cursor") ?? undefined,
   });
   return json(page);
 });

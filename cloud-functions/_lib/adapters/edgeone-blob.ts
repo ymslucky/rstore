@@ -64,11 +64,19 @@ export class EdgeOneBlobStore implements FileStore {
     return guard(async () => {
       try {
         const result = await run(true);
-        return { objects: result.blobs.map((blob) => ({ key: blob.key })), nextCursor: result.cursor };
+        const objects = result.blobs.map((blob) => ({ key: blob.key }));
+        return {
+          objects,
+          nextCursor: objects.length >= options.limit ? result.cursor : undefined,
+        };
       } catch (error) {
         console.warn('[blob] 强一致列表失败，退回默认一致性', error);
         const result = await run(false);
-        return { objects: result.blobs.map((blob) => ({ key: blob.key })), nextCursor: result.cursor };
+        const objects = result.blobs.map((blob) => ({ key: blob.key }));
+        return {
+          objects,
+          nextCursor: objects.length >= options.limit ? result.cursor : undefined,
+        };
       }
     });
   }

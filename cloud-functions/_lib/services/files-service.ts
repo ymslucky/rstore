@@ -1,4 +1,4 @@
-import {
+﻿import {
   API_ERROR_CODES,
   BATCH_DELETE_MAX,
   LIST_PAGE_SIZE,
@@ -60,8 +60,9 @@ function requireManagedKey(value: unknown): string {
 }
 
 function resolvePageSize(input: unknown, maxList: number): number {
+  if (input === undefined || input === null || input === '') return Math.max(1, maxList);
   const numeric = typeof input === 'number' ? input : Number(input);
-  if (!Number.isFinite(numeric)) return Math.max(1, Math.min(LIST_PAGE_SIZE, maxList));
+  if (!Number.isFinite(numeric) || numeric <= 0) return Math.max(1, maxList);
   return Math.max(1, Math.min(maxList, Math.trunc(numeric)));
 }
 
@@ -96,7 +97,9 @@ export function createFilesService(store: FileStore, settings: AppSettings) {
         limit: resolvePageSize(input.limit, settings.maxList),
         cursor,
       });
-      return { files: page.items, limits: settings, nextCursor: page.nextCursor };
+      // 某些存储会在最后一页仍返回游标；同一游标再次出现即视为结束，避免前端死循环
+      const nextCursor = page.nextCursor && page.nextCursor !== cursor ? page.nextCursor : undefined;
+      return { files: page.items, limits: settings, nextCursor };
     },
 
     async requestUpload(input: {
