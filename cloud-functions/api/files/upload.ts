@@ -24,6 +24,7 @@ export const onRequestPost = createHandler(async (context) => {
     throw new AppError(API_ERROR_CODES.invalidBody, '读取上传内容失败，请重试。', 400);
   }
 
-  const item = await filesService(context).proxyUpload({ name, type, size, body });
+  const service = await filesService(context);
+  const item = await service.proxyUpload({ name, type, size, body });
   return json({ file: item }, 201);
 });

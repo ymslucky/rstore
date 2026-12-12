@@ -1,7 +1,9 @@
 import {
   type ApiFailure,
+  type AppSettings,
   type FileItem,
   type ListFilesResponse,
+  type SettingsResponse,
 } from "./contracts";
 
 export class ApiError extends Error {
@@ -79,6 +81,18 @@ export type UploadTicket = {
 
 export function listFiles(): Promise<ListFilesResponse> {
   return request<ListFilesResponse>("/api/files", { cache: "no-store" });
+}
+
+export function getSettings(): Promise<SettingsResponse> {
+  return request<SettingsResponse>("/api/settings", { cache: "no-store" });
+}
+
+export function updateSettings(settings: AppSettings): Promise<SettingsResponse> {
+  return request<SettingsResponse>("/api/settings", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(settings),
+  });
 }
 
 export function requestUpload(file: { name: string; size: number; type: string }) {

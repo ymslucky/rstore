@@ -5,10 +5,11 @@ RStore 文件库：集中存放商品图片、设计素材与导出文件，随�
 ## 功能
 
 - **上传**：点击或拖拽，支持多选与逐文件进度；文件直传存储，不经过业务服务中转
-  - 直传被网络策略或跨域限制拦截时，自动回退到服务端中转（单个文件 ≤ 4 MB）
+  - 直传被网络策略或跨域限制拦截时，自动回退到服务端中转（阈值可在设置里调整）
 - **列表**：按上传时间倒序展示文件名、大小与上传时间
 - **下载**：服务端流式返回，中文文件名安全
 - **删除**：单条删除，二次确认
+- **设置**：列表右上角「设置」，修改上传上限、中转上限、列表上限与链接有效期，保存即生效
 
 ## 界面与品牌
 
@@ -23,50 +24,55 @@ RStore 文件库：集中存放商品图片、设计素材与导出文件，随�
 依赖方向单向：**HTTP → service → repository → port ← adapter**；界面只依赖共享契约与 API 客户端。
 
 ```
-lib/contracts.ts                   客户端与服务端共享：文件模型、错误码、限额
+lib/contracts.ts                   共享契约：文件模型、错误码、设置项默认值与边界
 lib/client-api.ts                  类型化 API 调用、直传与兜底上传
 components/FileManager.tsx         界面与上传编排
-cloud-functions/api/files/*.ts     5 个路由：解析请求 → 调 service → 返回响应
+components/SettingsDialog.tsx      应用内设置表单
+cloud-functions/api/files/*.ts     5 个文件路由
+cloud-functions/api/settings/      设置读写路由
 cloud-functions/_lib/
   http/handler.ts                  统一外壳：request id、错误信封、结构化日志
   services/files-service.ts        用例：列表 / 签发 / 中转 / 完成 / 删除 / 下载
+  services/settings-service.ts     用例：读取 / 严格校验后写入设置
   repositories/file-repository.ts  元信息旁路、列表装配、读取并发上限
+  repositories/settings-repository.ts 设置持久化（存储 + 进程内 5s 缓存）
   ports/file-store.ts              存储端口（不含任何厂商 API）
   adapters/edgeone-blob.ts         EdgeOne Blob 适配器（一致性降级、SDK 错误翻译）
   adapters/memory.ts               测试用内存适配器
-  domain/                          纯函数：key / 文件名 / MIME、错误模型
-  config.ts                        env 配置（RSTORE_*，均有默认值）
-tests/                             单元测试（node:test + tsx）
+  domain/                          纯函数：key / 文件名 / MIME、设置归一化与校验、错误模型
+tests/                             44 个单元测试（node:test + tsx）
 ```
 
 存储约定：
 
-- 命名空间默认 `rstore-files`（`RSTORE_STORE_NAME` 可覆盖），首次调用由平台自动创建
+- 命名空间固定为 `rstore-files`，首次调用由平台自动创建
 - 文件对象：`files/<年>/<月>/<uuid><扩展名>`；文件信息存放在同名 `<key>.meta.json`
+- 应用设置：`settings/config.json`；读取有 5 秒进程内缓存，写入立即失效
 - 列表读取强一致优先，不可用时自动降级；元信息读取并发上限 8
 - 元信息缺失或损坏时用 key 兜底展示，不影响列表整体可用
+
+## 应用内设置
+
+页面列表右上角「设置」可修改（保存后立即生效、对所有访问者生效）：
+
+| 设置项 | 范围 | 说明 |
+| --- | --- | --- |
+| 单个文件上传上限 | 1–25 MB | 直传单文件大小 |
+| 服务端中转上限 | 0–5 MB | 填 0 关闭中转兜底 |
+| 列表最多展示 | 1–500 条 | 单次列表上限 |
+| 上传链接有效期 | 60–3600 秒 | 预签名地址有效期 |
+
+设置存放在存储的 `settings/config.json`，**不需要环境变量**。部署期只有一项可选环境变量 `NEXT_PUBLIC_SITE_URL`（用于分享图与 canonical 地址）。
 
 ## 测试
 
 ```powershell
-cmd /c npm test        # node:test + tsx
+cmd /c npm test        # node:test + tsx，44 个用例
 cmd /c npm run lint    # ESLint
 cmd /c npm run build   # Next 构建 + TypeScript 检查
 ```
 
 CI（`.github/workflows/ci.yml`）在 push / PR 上依次执行 lint、test、build。
-
-## 配置
-
-复制 `.env.example` 为 `.env.local`，或直接在 EdgeOne 控制台配置环境变量（全部可选）：
-
-| 变量 | 默认值 | 说明 |
-| --- | --- | --- |
-| `RSTORE_STORE_NAME` | `rstore-files` | Blob 命名空间 |
-| `RSTORE_MAX_FILE_BYTES` | `25165824`（24 MiB） | 直传单文件上限 |
-| `RSTORE_MAX_PROXY_BYTES` | `4194304`（4 MiB） | 服务端中转单文件上限 |
-| `RSTORE_MAX_LIST` | `200` | 单次列表最多返回文件数 |
-| `RSTORE_UPLOAD_URL_TTL` | `600` | 预签名地址有效期（秒） |
 
 ## 本地开发
 
@@ -91,10 +97,8 @@ edgeone makers deploy -a chinese-mainland
 
 控制台 Git 部署：构建命令 `npm run build`，输出目录 `.next`，Node 版本由 `edgeone.json` 锁定为 `22.11.0`。
 
-社交分享图与 canonical 地址需要线上域名，部署时配置环境变量 `NEXT_PUBLIC_SITE_URL`（例如 `https://files.example.com`）；未配置时回退到 `http://localhost:3000`。
-
 ## 约束
 
-- 单个文件不超过 24 MB（可配置），服务端中转通道不超过 4 MB（可配置）
+- 上传上限由应用内设置决定，默认 24 MB；中转默认 4 MB（可关闭）
 - 单页工作区，所有访问者共享同一份文件
 - 不支持目录、搜索、批量操作与回收站

@@ -2,16 +2,13 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
 import { MemoryFileStore } from '../cloud-functions/_lib/adapters/memory';
-import { readConfig } from '../cloud-functions/_lib/config';
 import { AppError } from '../cloud-functions/_lib/domain/errors';
 import type { FileStore } from '../cloud-functions/_lib/ports/file-store';
 import { createFilesService } from '../cloud-functions/_lib/services/files-service';
-import { API_ERROR_CODES } from '../lib/contracts';
-
-const config = readConfig();
+import { API_ERROR_CODES, DEFAULT_SETTINGS } from '../lib/contracts';
 
 function makeService(store = new MemoryFileStore()) {
-  return { store, service: createFilesService(store, config) };
+  return { store, service: createFilesService(store, DEFAULT_SETTINGS) };
 }
 
 async function rejectsWith(
@@ -40,7 +37,7 @@ describe('requestUpload', () => {
   it('超过直传上限时报 FILE_TOO_LARGE', async () => {
     const { service } = makeService();
     await rejectsWith(
-      service.requestUpload({ name: 'a.png', size: config.maxFileBytes + 1, type: 'image/png' }),
+      service.requestUpload({ name: 'a.png', size: DEFAULT_SETTINGS.maxFileBytes + 1, type: 'image/png' }),
       API_ERROR_CODES.fileTooLarge,
       413,
     );
@@ -78,7 +75,7 @@ describe('proxyUpload', () => {
       service.proxyUpload({
         name: 'big.bin',
         type: 'application/octet-stream',
-        size: config.maxProxyBytes + 1,
+        size: DEFAULT_SETTINGS.maxProxyBytes + 1,
         body: new ArrayBuffer(1),
       }),
       API_ERROR_CODES.proxyTooLarge,
@@ -90,7 +87,7 @@ describe('proxyUpload', () => {
         name: 'big2.bin',
         type: 'application/octet-stream',
         size: 1,
-        body: new ArrayBuffer(config.maxProxyBytes + 1),
+        body: new ArrayBuffer(DEFAULT_SETTINGS.maxProxyBytes + 1),
       }),
       API_ERROR_CODES.proxyTooLarge,
     );
@@ -102,6 +99,23 @@ describe('proxyUpload', () => {
       service.proxyUpload({ name: 'e.txt', type: 'text/plain', size: 0, body: new ArrayBuffer(0) }),
       API_ERROR_CODES.emptyFile,
       400,
+    );
+  });
+
+  it('设置里关闭中转时拒绝中转上传', async () => {
+    const service = createFilesService(new MemoryFileStore(), {
+      ...DEFAULT_SETTINGS,
+      maxProxyBytes: 0,
+    });
+    await rejectsWith(
+      service.proxyUpload({
+        name: 'a.txt',
+        type: 'text/plain',
+        size: 1,
+        body: new TextEncoder().encode('x').buffer,
+      }),
+      API_ERROR_CODES.proxyDisabled,
+      403,
     );
   });
 });
@@ -140,7 +154,7 @@ describe('complete', () => {
     const unknownStore: FileStore = Object.assign(memory, {
       head: async () => 'unknown' as const,
     });
-    const service = createFilesService(unknownStore, config);
+    const service = createFilesService(unknownStore, DEFAULT_SETTINGS);
 
     const item = await service.complete({
       key: 'files/2026/12/maybe.png',

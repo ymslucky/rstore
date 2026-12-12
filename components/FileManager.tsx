@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ChangeEvent, DragEvent } from "react";
@@ -14,6 +14,7 @@ import {
   IconFile,
   IconImage,
   IconRefresh,
+  IconSettings,
   IconTrash,
   IconUpload,
 } from "@/components/icons";
@@ -29,7 +30,8 @@ import {
   uploadFileViaServer,
 } from "@/lib/client-api";
 import { cn } from "@/lib/cn";
-import { DEFAULT_FILE_LIMITS, type FileItem, type FileLimits } from "@/lib/contracts";
+import { DEFAULT_SETTINGS, type FileItem, type FileLimits } from "@/lib/contracts";
+import { SettingsDialog } from "@/components/SettingsDialog";
 import { formatBytes, formatTime, kindOf, type FileKind } from "@/lib/format";
 import { createId } from "@/lib/id";
 
@@ -70,7 +72,8 @@ export function FileManager() {
   const [dragging, setDragging] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<string | null>(null);
   const [deletingKey, setDeletingKey] = useState<string | null>(null);
-  const [limits, setLimits] = useState<FileLimits>(DEFAULT_FILE_LIMITS);
+  const [limits, setLimits] = useState<FileLimits>(DEFAULT_SETTINGS);
+  const [settingsOpen, setSettingsOpen] = useState(false);
 
   const inputRef = useRef<HTMLInputElement>(null);
   const dragDepth = useRef(0);
@@ -173,7 +176,11 @@ export function FileManager() {
           ).file;
         } catch (directError) {
           // 兜底路径：直传被网络策略/跨域拦截时，改由服务端中转（有体量上限）。
-          if (!shouldTryServerFallback(directError) || file.size > limits.maxProxyBytes) {
+          if (
+            !shouldTryServerFallback(directError) ||
+            limits.maxProxyBytes === 0 ||
+            file.size > limits.maxProxyBytes
+          ) {
             throw directError;
           }
           console.warn("[RStore] 直传失败，改用服务端中转", directError);
@@ -406,6 +413,15 @@ export function FileManager() {
               <IconRefresh className={cn("size-3.5", loading && "animate-spin")} />
               刷新
             </button>
+            <button
+              type="button"
+              onClick={() => setSettingsOpen(true)}
+              aria-label="打开设置"
+              className="inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-xs text-ink-muted transition-colors hover:bg-paper hover:text-ink"
+            >
+              <IconSettings className="size-3.5" />
+              设置
+            </button>
           </div>
 
           {error && files.length > 0 && (
@@ -481,6 +497,18 @@ export function FileManager() {
           )}
         </div>
       </section>
+
+      {settingsOpen && (
+        <SettingsDialog
+          initial={limits}
+          onClose={() => setSettingsOpen(false)}
+          onSaved={(settings) => {
+            setLimits(settings);
+            setSettingsOpen(false);
+            void refresh();
+          }}
+        />
+      )}
     </>
   );
 }

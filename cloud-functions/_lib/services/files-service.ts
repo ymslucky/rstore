@@ -1,9 +1,11 @@
-﻿import {
+import {
   API_ERROR_CODES,
   type FileItem,
+  type FileMeta,
   type ListFilesResponse,
+  type AppSettings,
 } from '../../../lib/contracts';
-import { megabytes, publicLimits, readConfig, type RuntimeConfig } from '../config';
+import { megabytes } from '../config';
 import {
   isManagedKey,
   normalizeContentType,
@@ -38,41 +40,19 @@ function requireSize(value: unknown): number {
   return Math.trunc(size);
 }
 
-function requireManagedKey(value: unknown, config: RuntimeConfig): string {
-  if (!isManagedKey(value, config)) {
+function requireManagedKey(value: unknown): string {
+  if (!isManagedKey(value)) {
     throw new AppError(API_ERROR_CODES.invalidKey, '文件标识不合法，请刷新页面后重试。', 400);
   }
   return value;
 }
 
 /**
- * 用例层：唯一知道「上传分几步、元信息怎么记、上限在哪」的地方。
+ * 用例层：唯一知道「上传分几步、元信息怎么记、生效设置是什么」的地方。
  * handler 只负责解析请求与返回响应。
  */
-export function createFilesService(
-  store: FileStore,
-  config: RuntimeConfig = readConfig(),
-): {
-  limits: ReturnType<typeof publicLimits>;
-  list: () => Promise<ListFilesResponse>;
-  requestUpload: (input: { name?: unknown; size?: unknown; type?: unknown }) => Promise<UploadTicket>;
-  proxyUpload: (input: {
-    name?: unknown;
-    type?: unknown;
-    size?: unknown;
-    body: ArrayBuffer;
-  }) => Promise<FileItem>;
-  complete: (input: {
-    key?: unknown;
-    name?: unknown;
-    size?: unknown;
-    type?: unknown;
-  }) => Promise<FileItem>;
-  delete: (key: unknown) => Promise<{ key: string }>;
-  download: (key: unknown) => Promise<DownloadTarget>;
-} {
-  const repository = new FileRepository(store, config);
-  const limits = publicLimits(config);
+export function createFilesService(store: FileStore, settings: AppSettings) {
+  const repository = new FileRepository(store);
 
   async function persistMeta(item: FileItem): Promise<void> {
     try {
@@ -90,25 +70,32 @@ export function createFilesService(
   }
 
   return {
-    limits,
+    limits: settings,
 
-    async list() {
-      return { files: await repository.list(), limits };
+    async list(): Promise<ListFilesResponse> {
+      return {
+        files: await repository.list(settings.maxList),
+        limits: settings,
+      };
     },
 
-    async requestUpload(input) {
+    async requestUpload(input: {
+      name?: unknown;
+      size?: unknown;
+      type?: unknown;
+    }): Promise<UploadTicket> {
       const name = sanitizeFileName(input.name);
       const size = requireSize(input.size);
-      if (size > config.maxFileBytes) {
+      if (size > settings.maxFileBytes) {
         throw new AppError(
           API_ERROR_CODES.fileTooLarge,
-          `单个文件不能超过 ${megabytes(config.maxFileBytes)} MB。`,
+          `单个文件不能超过 ${megabytes(settings.maxFileBytes)} MB。`,
           413,
         );
       }
       const contentType = normalizeContentType(input.type);
       const key = repository.createKey(name);
-      const ticket = await repository.presign(key, contentType);
+      const ticket = await repository.presign(key, contentType, settings.uploadUrlTtlSeconds);
       return {
         key,
         url: ticket.url,
@@ -119,24 +106,37 @@ export function createFilesService(
       };
     },
 
-    async proxyUpload(input) {
+    async proxyUpload(input: {
+      name?: unknown;
+      type?: unknown;
+      size?: unknown;
+      body: ArrayBuffer;
+    }): Promise<FileItem> {
+      if (settings.maxProxyBytes === 0) {
+        throw new AppError(
+          API_ERROR_CODES.proxyDisabled,
+          '当前已关闭服务端中转上传，请重试。',
+          403,
+        );
+      }
+
       const name = sanitizeFileName(input.name);
       const type = normalizeContentType(input.type);
       const declaredSize = typeof input.size === 'number' ? input.size : -1;
-      if (Number.isFinite(declaredSize) && declaredSize > config.maxProxyBytes) {
+      if (Number.isFinite(declaredSize) && declaredSize > settings.maxProxyBytes) {
         throw new AppError(
           API_ERROR_CODES.proxyTooLarge,
-          `这个文件超过了中转上传上限（${megabytes(config.maxProxyBytes)} MB）。`,
+          `这个文件超过了中转上传上限（${megabytes(settings.maxProxyBytes)} MB）。`,
           413,
         );
       }
       if (input.body.byteLength === 0) {
         throw new AppError(API_ERROR_CODES.emptyFile, '文件内容为空。', 400);
       }
-      if (input.body.byteLength > config.maxProxyBytes) {
+      if (input.body.byteLength > settings.maxProxyBytes) {
         throw new AppError(
           API_ERROR_CODES.proxyTooLarge,
-          `这个文件超过了中转上传上限（${megabytes(config.maxProxyBytes)} MB）。`,
+          `这个文件超过了中转上传上限（${megabytes(settings.maxProxyBytes)} MB）。`,
           413,
         );
       }
@@ -154,8 +154,13 @@ export function createFilesService(
       return item;
     },
 
-    async complete(input) {
-      const key = requireManagedKey(input.key, config);
+    async complete(input: {
+      key?: unknown;
+      name?: unknown;
+      size?: unknown;
+      type?: unknown;
+    }): Promise<FileItem> {
+      const key = requireManagedKey(input.key);
       const name = sanitizeFileName(input.name);
       const size = typeof input.size === 'number' && input.size >= 0 ? input.size : 0;
       const type = normalizeContentType(input.type);
@@ -169,7 +174,7 @@ export function createFilesService(
         );
       }
 
-      const existing = await repository.readMeta(key);
+      const existing: FileMeta | null = await repository.readMeta(key);
       const item: FileItem = {
         key,
         name,
@@ -182,14 +187,14 @@ export function createFilesService(
       return item;
     },
 
-    async delete(key) {
-      const managedKey = requireManagedKey(key, config);
+    async delete(key: unknown): Promise<{ key: string }> {
+      const managedKey = requireManagedKey(key);
       await repository.remove(managedKey);
       return { key: managedKey };
     },
 
-    async download(key) {
-      const managedKey = requireManagedKey(key, config);
+    async download(key: unknown): Promise<DownloadTarget> {
+      const managedKey = requireManagedKey(key);
       const stream = await repository.open(managedKey);
       if (!stream) {
         throw new AppError(API_ERROR_CODES.fileNotFound, '文件不存在或已被删除。', 404);

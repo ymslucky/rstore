@@ -1,5 +1,4 @@
 import type { FileItem, FileMeta } from '../../../lib/contracts';
-import type { RuntimeConfig } from '../config';
 import {
   createFileKey,
   fallbackNameOf,
@@ -15,20 +14,17 @@ import { mapWithConcurrency } from '../utils/concurrency';
 const META_READ_CONCURRENCY = 8;
 
 export class FileRepository {
-  constructor(
-    private readonly store: FileStore,
-    private readonly config: RuntimeConfig,
-  ) {}
+  constructor(private readonly store: FileStore) {}
 
   createKey(name: string): string {
-    return createFileKey(name, this.config);
+    return createFileKey(name);
   }
 
-  async list(limit = this.config.maxList): Promise<FileItem[]> {
-    const objects = await this.store.list(this.config.filePrefix, limit);
+  async list(limit: number): Promise<FileItem[]> {
+    const objects = await this.store.list('files/', limit);
     const keys = objects
       .map((object) => object.key)
-      .filter((key) => !key.endsWith(this.config.metaSuffix));
+      .filter((key) => !key.endsWith('.meta.json'));
 
     const items = await mapWithConcurrency(keys, META_READ_CONCURRENCY, async (key) => {
       const meta = await this.readMeta(key);
@@ -47,7 +43,7 @@ export class FileRepository {
 
   /** 元信息缺失或损坏都返回 null：列表不能因为元信息坏了而整体失败 */
   async readMeta(key: string): Promise<FileMeta | null> {
-    const raw = await this.store.readJson(metaKeyOf(key, this.config));
+    const raw = await this.store.readJson(metaKeyOf(key));
     if (!raw || typeof raw !== 'object') return null;
     const value = raw as Partial<FileMeta>;
     if (typeof value.name !== 'string') return null;
@@ -65,7 +61,7 @@ export class FileRepository {
   }
 
   async writeMeta(key: string, meta: FileMeta): Promise<void> {
-    await this.store.writeJson(metaKeyOf(key, this.config), meta);
+    await this.store.writeJson(metaKeyOf(key), meta);
   }
 
   async head(key: string) {
@@ -81,10 +77,14 @@ export class FileRepository {
   }
 
   async remove(key: string): Promise<void> {
-    await this.store.remove([key, metaKeyOf(key, this.config)]);
+    await this.store.remove([key, metaKeyOf(key)]);
   }
 
-  async presign(key: string, contentType: string): Promise<{ url: string; expiresAt: number }> {
+  async presign(
+    key: string,
+    contentType: string,
+    ttlSeconds: number,
+  ): Promise<{ url: string; expiresAt: number }> {
     if (!this.store.presignPut) {
       throw new AppError(
         API_ERROR_CODES.presignUnsupported,
@@ -94,7 +94,7 @@ export class FileRepository {
     }
     return this.store.presignPut(key, {
       contentType,
-      expireSeconds: this.config.uploadUrlTtlSeconds,
+      expireSeconds: ttlSeconds,
     });
   }
 }

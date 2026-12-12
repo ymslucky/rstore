@@ -6,7 +6,6 @@ import {
 } from '@edgeone/pages-blob';
 
 import { API_ERROR_CODES } from '../../../lib/contracts';
-import type { RuntimeConfig } from '../config';
 import { AppError } from '../domain/errors';
 import type {
   Existence,
@@ -47,8 +46,8 @@ async function guard<T>(run: () => Promise<T>): Promise<T> {
 export class EdgeOneBlobStore implements FileStore {
   private readonly store: Store;
 
-  constructor(config: RuntimeConfig) {
-    this.store = getStore(config.storeName);
+  constructor(storeName: string) {
+    this.store = getStore(storeName);
   }
 
   async list(prefix: string, limit: number): Promise<StoredObject[]> {

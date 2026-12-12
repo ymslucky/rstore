@@ -2,15 +2,12 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
 import { MemoryFileStore } from '../cloud-functions/_lib/adapters/memory';
-import { readConfig } from '../cloud-functions/_lib/config';
 import { metaKeyOf } from '../cloud-functions/_lib/domain/file';
 import { FileRepository } from '../cloud-functions/_lib/repositories/file-repository';
 import { mapWithConcurrency } from '../cloud-functions/_lib/utils/concurrency';
 
-const config = readConfig();
-
 function makeRepo(store = new MemoryFileStore()) {
-  return { store, repo: new FileRepository(store, config) };
+  return { store, repo: new FileRepository(store) };
 }
 
 describe('FileRepository', () => {
@@ -31,7 +28,7 @@ describe('FileRepository', () => {
       uploadedAt: 200,
     });
 
-    const items = await repo.list();
+    const items = await repo.list(200);
     assert.deepEqual(
       items.map((item) => item.name),
       ['B.png', 'A.png'],
@@ -46,7 +43,7 @@ describe('FileRepository', () => {
     const { store, repo } = makeRepo();
     store.seedBinary('files/2026/12/orphan.png', 'x');
 
-    const items = await repo.list();
+    const items = await repo.list(200);
     assert.equal(items.length, 1);
     assert.equal(items[0].name, 'orphan.png');
     assert.equal(items[0].size, 0);
@@ -56,7 +53,7 @@ describe('FileRepository', () => {
   it('元信息结构非法时按缺失处理', async () => {
     const { store, repo } = makeRepo();
     store.seedBinary('files/2026/12/bad.png', 'x');
-    await store.writeJson(metaKeyOf('files/2026/12/bad.png', config), { size: 3 });
+    await store.writeJson(metaKeyOf('files/2026/12/bad.png'), { size: 3 });
 
     assert.equal(await repo.readMeta('files/2026/12/bad.png'), null);
   });
@@ -73,7 +70,7 @@ describe('FileRepository', () => {
 
     await repo.remove('files/2026/12/c.png');
     assert.equal(store.has('files/2026/12/c.png'), false);
-    assert.equal(store.has(metaKeyOf('files/2026/12/c.png', config)), false);
+    assert.equal(store.has(metaKeyOf('files/2026/12/c.png')), false);
   });
 
   it('列表读取元信息的并发不超过上限', async () => {
@@ -96,8 +93,8 @@ describe('FileRepository', () => {
       store.seedBinary(`files/2026/12/${index}.png`, 'x');
     }
 
-    const repo = new FileRepository(store, config);
-    await repo.list();
+    const repo = new FileRepository(store);
+    await repo.list(200);
     assert.ok(store.maxActive <= 8, `并发 ${store.maxActive} 超过上限`);
   });
 });

@@ -1,7 +1,6 @@
-import assert from 'node:assert/strict';
+﻿import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { readConfig } from '../cloud-functions/_lib/config';
 import {
   createFileKey,
   extensionOf,
@@ -13,7 +12,6 @@ import {
 } from '../cloud-functions/_lib/domain/file';
 import { AppError, toAppError } from '../cloud-functions/_lib/domain/errors';
 
-const config = readConfig();
 
 describe('文件名净化', () => {
   it('去掉路径分隔符与控制字符，保留中文', () => {
@@ -45,21 +43,21 @@ describe('扩展名与 MIME', () => {
 
 describe('key 规则', () => {
   it('只接受业务前缀下、非元信息的 key', () => {
-    assert.equal(isManagedKey('files/2026/12/abc.png', config), true);
-    assert.equal(isManagedKey('files/2026/12/abc.png.meta.json', config), false);
-    assert.equal(isManagedKey('other/abc.png', config), false);
-    assert.equal(isManagedKey('files/../abc.png', config), false);
-    assert.equal(isManagedKey('files\\abc.png', config), false);
-    assert.equal(isManagedKey(undefined, config), false);
+    assert.equal(isManagedKey('files/2026/12/abc.png'), true);
+    assert.equal(isManagedKey('files/2026/12/abc.png.meta.json'), false);
+    assert.equal(isManagedKey('other/abc.png'), false);
+    assert.equal(isManagedKey('files/../abc.png'), false);
+    assert.equal(isManagedKey('files\\abc.png'), false);
+    assert.equal(isManagedKey(undefined), false);
   });
 
   it('key 由时间与 id 决定（可注入，便于测试）', () => {
-    const key = createFileKey('图.PNG', config, {
+    const key = createFileKey('图.PNG', {
       id: () => 'fixed-id',
       now: () => new Date('2026-12-01T00:00:00Z'),
     });
     assert.equal(key, 'files/2026/12/fixed-id.png');
-    assert.equal(metaKeyOf(key, config), 'files/2026/12/fixed-id.png.meta.json');
+    assert.equal(metaKeyOf(key), 'files/2026/12/fixed-id.png.meta.json');
     assert.equal(fallbackNameOf(key), 'fixed-id.png');
   });
 });
@@ -76,19 +74,3 @@ describe('错误模型', () => {
   });
 });
 
-describe('配置', () => {
-  it('默认值来自共享契约，env 可覆盖', () => {
-    assert.equal(config.maxFileBytes, 24 * 1024 * 1024);
-    assert.equal(config.maxProxyBytes, 4 * 1024 * 1024);
-
-    const overridden = readConfig({ RSTORE_MAX_FILE_BYTES: '1024', RSTORE_STORE_NAME: 'x' });
-    assert.equal(overridden.maxFileBytes, 1024);
-    assert.equal(overridden.storeName, 'x');
-  });
-
-  it('非法 env 回退默认值', () => {
-    const configWithJunk = readConfig({ RSTORE_MAX_FILE_BYTES: '-1', RSTORE_MAX_LIST: 'abc' });
-    assert.equal(configWithJunk.maxFileBytes, 24 * 1024 * 1024);
-    assert.equal(configWithJunk.maxList, 200);
-  });
-});

@@ -1,9 +1,12 @@
 import { API_ERROR_CODES, type ApiFailure } from '../../../lib/contracts';
 import { EdgeOneBlobStore } from '../adapters/edgeone-blob';
-import { readConfig } from '../config';
+import { STORE_NAME } from '../config';
 import { AppError, toAppError } from '../domain/errors';
+import { SettingsRepository } from '../repositories/settings-repository';
 import type { FilesService } from '../services/files-service';
 import { createFilesService } from '../services/files-service';
+import type { SettingsService } from '../services/settings-service';
+import { createSettingsService } from '../services/settings-service';
 
 export type FunctionContext = {
   request: Request;
@@ -30,10 +33,18 @@ function requestId(): string {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
-/** 每个请求按 env 组装一次服务（适配器内部只做一次 getStore） */
-export function filesService(context: FunctionContext): FilesService {
-  const config = readConfig(context.env);
-  return createFilesService(new EdgeOneBlobStore(config), config);
+/** 生效设置 + 业务服务：每个请求组装一次，设置来自应用内配置（带缓存） */
+export async function filesService(context: FunctionContext): Promise<FilesService> {
+  void context;
+  const store = new EdgeOneBlobStore(STORE_NAME);
+  const settings = await new SettingsRepository(store, STORE_NAME).read();
+  return createFilesService(store, settings);
+}
+
+export async function settingsService(context: FunctionContext): Promise<SettingsService> {
+  void context;
+  const store = new EdgeOneBlobStore(STORE_NAME);
+  return createSettingsService(new SettingsRepository(store, STORE_NAME));
 }
 
 /**
