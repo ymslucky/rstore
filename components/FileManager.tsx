@@ -21,7 +21,6 @@ import {
   completeUpload,
   downloadHref,
   listFiles,
-  MAX_SERVER_UPLOAD_BYTES,
   messageOf,
   putToPresignedUrl,
   removeFile,
@@ -30,11 +29,10 @@ import {
   uploadFileViaServer,
 } from "@/lib/client-api";
 import { cn } from "@/lib/cn";
+import { DEFAULT_FILE_LIMITS, type FileItem, type FileLimits } from "@/lib/contracts";
 import { formatBytes, formatTime, kindOf, type FileKind } from "@/lib/format";
 import { createId } from "@/lib/id";
-import type { FileItem } from "@/lib/types";
 
-const MAX_BYTES = 24 * 1024 * 1024;
 const MAX_PARALLEL = 3;
 
 type TaskPhase = "waiting" | "uploading" | "saving" | "error";
@@ -72,6 +70,7 @@ export function FileManager() {
   const [dragging, setDragging] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<string | null>(null);
   const [deletingKey, setDeletingKey] = useState<string | null>(null);
+  const [limits, setLimits] = useState<FileLimits>(DEFAULT_FILE_LIMITS);
 
   const inputRef = useRef<HTMLInputElement>(null);
   const dragDepth = useRef(0);
@@ -80,6 +79,7 @@ export function FileManager() {
     try {
       const data = await listFiles();
       setFiles(data.files);
+      setLimits(data.limits);
       setError(null);
     } catch (refreshError) {
       setError(messageOf(refreshError));
@@ -102,6 +102,7 @@ export function FileManager() {
       .then((data) => {
         if (!active) return;
         setFiles(data.files);
+        setLimits(data.limits);
         setError(null);
       })
       .catch((loadError: unknown) => {
@@ -172,7 +173,7 @@ export function FileManager() {
           ).file;
         } catch (directError) {
           // 兜底路径：直传被网络策略/跨域拦截时，改由服务端中转（有体量上限）。
-          if (!shouldTryServerFallback(directError) || file.size > MAX_SERVER_UPLOAD_BYTES) {
+          if (!shouldTryServerFallback(directError) || file.size > limits.maxProxyBytes) {
             throw directError;
           }
           console.warn("[RStore] 直传失败，改用服务端中转", directError);
@@ -185,7 +186,7 @@ export function FileManager() {
         patchTask(task.id, { phase: "error", error: messageOf(uploadError) });
       }
     },
-    [finishUpload, patchTask],
+    [finishUpload, limits.maxProxyBytes, patchTask],
   );
 
   const startUpload = useCallback(
@@ -195,15 +196,17 @@ export function FileManager() {
         const selected = Array.from(incoming);
         if (selected.length === 0) return;
 
-        const oversized = selected.filter((file) => file.size > MAX_BYTES);
+        const maxFileBytes = limits.maxFileBytes;
+        const maxFileMb = Math.round(maxFileBytes / 1024 / 1024);
+        const oversized = selected.filter((file) => file.size > maxFileBytes);
         const empty = selected.filter((file) => file.size === 0);
         if (oversized.length > 0) {
-          setError(`「${oversized[0].name}」等 ${oversized.length} 个文件超过 24 MB，已跳过。`);
+          setError(`「${oversized[0].name}」等 ${oversized.length} 个文件超过 ${maxFileMb} MB，已跳过。`);
         } else if (empty.length > 0) {
           setError("有文件内容为空，已跳过。");
         }
 
-        const usable = selected.filter((file) => file.size > 0 && file.size <= MAX_BYTES);
+        const usable = selected.filter((file) => file.size > 0 && file.size <= maxFileBytes);
         if (usable.length === 0) return;
 
         const queue = usable.map((file) => ({
@@ -239,7 +242,7 @@ export function FileManager() {
         setError(messageOf(error));
       }
     },
-    [refresh, uploadOne],
+    [limits.maxFileBytes, refresh, uploadOne],
   );
 
   const confirmDelete = useCallback(async (key: string) => {
@@ -316,7 +319,7 @@ export function FileManager() {
             {dragging ? "松手即可上传" : "把文件拖到这里"}
           </span>
           <span className="text-sm text-ink-soft">
-            支持多选，单个文件不超过 24 MB
+            支持多选，单个文件不超过 {Math.round(limits.maxFileBytes / 1024 / 1024)} MB
           </span>
           <span className="mt-2 inline-flex items-center gap-2 rounded-full bg-accent px-5 py-2.5 text-sm font-medium text-white transition-colors duration-200 hover:bg-accent-deep">
             选择文件

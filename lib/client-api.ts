@@ -1,4 +1,8 @@
-import type { ApiFailure, FileItem } from "./types";
+import {
+  type ApiFailure,
+  type FileItem,
+  type ListFilesResponse,
+} from "./contracts";
 
 export class ApiError extends Error {
   code: string;
@@ -73,8 +77,8 @@ export type UploadTicket = {
   size: number;
 };
 
-export function listFiles(): Promise<{ files: FileItem[] }> {
-  return request<{ files: FileItem[] }>("/api/files", { cache: "no-store" });
+export function listFiles(): Promise<ListFilesResponse> {
+  return request<ListFilesResponse>("/api/files", { cache: "no-store" });
 }
 
 export function requestUpload(file: { name: string; size: number; type: string }) {
@@ -91,9 +95,6 @@ export function shouldTryServerFallback(error: unknown): boolean {
     error.code === "HTTP_ERROR"
   );
 }
-
-/** 服务端中转通道的体量上限，需与 cloud-functions 侧的 MAX_SERVER_UPLOAD_BYTES 保持一致 */
-export const MAX_SERVER_UPLOAD_BYTES = 4 * 1024 * 1024;
 
 /** 兜底上传：文件字节经 Cloud Function 中转写入存储（用于直传被网络/跨域拦截时） */
 export async function uploadFileViaServer(file: File): Promise<{ file: FileItem }> {

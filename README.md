@@ -20,25 +20,53 @@ RStore 文件库：集中存放商品图片、设计素材与导出文件，随�
 
 ## 技术结构
 
+依赖方向单向：**HTTP → service → repository → port ← adapter**；界面只依赖共享契约与 API 客户端。
+
 ```
-app/                              页面、布局、元数据、状态页
-components/FileManager.tsx        上传队列、文件列表、删除确认
-components/Brand.tsx              品牌标记与字标
-cloud-functions/api/files/        EdgeOne Cloud Functions（Node 运行时）
-  index.ts        GET  /api/files             列出文件
-                  DELETE /api/files?key=...   删除文件
-  upload-url.ts   POST /api/files/upload-url  签发预签名上传地址
-  complete.ts     POST /api/files/complete    校验并写入文件信息
-  download.ts     GET  /api/files/download    流式返回文件
-cloud-functions/_lib/blob-files.ts   存储访问与文件信息读写
+lib/contracts.ts                   客户端与服务端共享：文件模型、错误码、限额
+lib/client-api.ts                  类型化 API 调用、直传与兜底上传
+components/FileManager.tsx         界面与上传编排
+cloud-functions/api/files/*.ts     5 个路由：解析请求 → 调 service → 返回响应
+cloud-functions/_lib/
+  http/handler.ts                  统一外壳：request id、错误信封、结构化日志
+  services/files-service.ts        用例：列表 / 签发 / 中转 / 完成 / 删除 / 下载
+  repositories/file-repository.ts  元信息旁路、列表装配、读取并发上限
+  ports/file-store.ts              存储端口（不含任何厂商 API）
+  adapters/edgeone-blob.ts         EdgeOne Blob 适配器（一致性降级、SDK 错误翻译）
+  adapters/memory.ts               测试用内存适配器
+  domain/                          纯函数：key / 文件名 / MIME、错误模型
+  config.ts                        env 配置（RSTORE_*，均有默认值）
+tests/                             单元测试（node:test + tsx）
 ```
 
 存储约定：
 
-- 命名空间 `rstore-files`，首次调用由平台自动创建
-- 文件对象：`files/<年>/<月>/<uuid><扩展名>`
-- 文件信息（原名、大小、类型、上传时间）：对象旁路的 `<key>.meta.json`
-- 列表读取使用强一致模式，保证刚上传的文件立即可见
+- 命名空间默认 `rstore-files`（`RSTORE_STORE_NAME` 可覆盖），首次调用由平台自动创建
+- 文件对象：`files/<年>/<月>/<uuid><扩展名>`；文件信息存放在同名 `<key>.meta.json`
+- 列表读取强一致优先，不可用时自动降级；元信息读取并发上限 8
+- 元信息缺失或损坏时用 key 兜底展示，不影响列表整体可用
+
+## 测试
+
+```powershell
+cmd /c npm test        # node:test + tsx
+cmd /c npm run lint    # ESLint
+cmd /c npm run build   # Next 构建 + TypeScript 检查
+```
+
+CI（`.github/workflows/ci.yml`）在 push / PR 上依次执行 lint、test、build。
+
+## 配置
+
+复制 `.env.example` 为 `.env.local`，或直接在 EdgeOne 控制台配置环境变量（全部可选）：
+
+| 变量 | 默认值 | 说明 |
+| --- | --- | --- |
+| `RSTORE_STORE_NAME` | `rstore-files` | Blob 命名空间 |
+| `RSTORE_MAX_FILE_BYTES` | `25165824`（24 MiB） | 直传单文件上限 |
+| `RSTORE_MAX_PROXY_BYTES` | `4194304`（4 MiB） | 服务端中转单文件上限 |
+| `RSTORE_MAX_LIST` | `200` | 单次列表最多返回文件数 |
+| `RSTORE_UPLOAD_URL_TTL` | `600` | 预签名地址有效期（秒） |
 
 ## 本地开发
 
@@ -67,6 +95,6 @@ edgeone makers deploy -a chinese-mainland
 
 ## 约束
 
-- 单个文件不超过 24 MB
+- 单个文件不超过 24 MB（可配置），服务端中转通道不超过 4 MB（可配置）
 - 单页工作区，所有访问者共享同一份文件
 - 不支持目录、搜索、批量操作与回收站
