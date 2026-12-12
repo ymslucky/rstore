@@ -1,30 +1,26 @@
 @import "tailwindcss";
 
 @theme {
-  --color-paper: #f7f3ec;
-  --color-paper-deep: #efe8dc;
-  --color-surface: #fffdf9;
-  --color-ink: #17130f;
-  --color-ink-soft: #463d33;
-  --color-ink-muted: #6b6152;
-  --color-line: #e5ddcf;
-  --color-line-strong: #d3c7b4;
-  --color-accent: #a8452c;
-  --color-accent-deep: #8c3620;
-  --color-accent-soft: #f7e5db;
-  --color-jade: #2f6152;
-  --color-jade-soft: #e3ece7;
+  --color-canvas: #f5f6f8;
+  --color-surface: #ffffff;
+  --color-raise: #fafbfc;
+  --color-line: #e3e6eb;
+  --color-line-strong: #cdd3db;
+  --color-ink: #15181d;
+  --color-ink-soft: #414855;
+  --color-ink-muted: #6a7280;
+  --color-brand: #0e6b5a;
+  --color-brand-soft: #e5f1ed;
+  --color-brand-deep: #0a5245;
+  --color-danger: #b33a24;
+  --color-danger-soft: #fbeae5;
 
-  --font-display: "Songti SC", "Noto Serif SC", "Source Han Serif SC", "STSong",
-    "SimSun", ui-serif, Georgia, serif;
-  --font-sans: "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei",
-    system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-mono: "SFMono-Regular", ui-monospace, "JetBrains Mono", Menlo, Consolas,
-    monospace;
+  --font-sans: "PingFang SC", "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
 
-  --radius-card: 20px;
-  --shadow-card: 0 1px 2px rgba(23, 19, 15, 0.04), 0 18px 40px -24px rgba(23, 19, 15, 0.32);
-  --shadow-lift: 0 2px 6px rgba(23, 19, 15, 0.06), 0 28px 60px -30px rgba(23, 19, 15, 0.38);
+  --radius-panel: 12px;
+  --shadow-panel: 0 1px 2px rgba(21, 24, 29, 0.04), 0 12px 28px -20px rgba(21, 24, 29, 0.28);
+  --shadow-float: 0 2px 6px rgba(21, 24, 29, 0.08), 0 20px 40px -24px rgba(21, 24, 29, 0.4);
 }
 
 @layer base {
@@ -33,57 +29,45 @@
   }
 
   body {
-    background-color: var(--color-paper);
+    background-color: var(--color-canvas);
     color: var(--color-ink);
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
-    text-rendering: optimizeLegibility;
   }
 
   ::selection {
-    background: var(--color-accent);
-    color: #fff8f2;
+    background: var(--color-brand);
+    color: #f3fbf8;
   }
 
   :focus-visible {
-    outline: 2px solid var(--color-accent);
-    outline-offset: 3px;
-    border-radius: 6px;
+    outline: 2px solid var(--color-brand);
+    outline-offset: 2px;
+    border-radius: 4px;
   }
 
-  a,
-  button {
-    -webkit-tap-highlight-color: transparent;
+  input[type="checkbox"] {
+    accent-color: var(--color-brand);
   }
 
   ::-webkit-scrollbar {
-    width: 12px;
-    height: 12px;
+    width: 10px;
+    height: 10px;
   }
   ::-webkit-scrollbar-track {
     background: transparent;
   }
   ::-webkit-scrollbar-thumb {
     background: var(--color-line-strong);
-    border: 3px solid var(--color-paper);
+    border: 3px solid var(--color-canvas);
     border-radius: 999px;
   }
-  ::-webkit-scrollbar-thumb:hover {
-    background: var(--color-ink-muted);
-  }
-}
-
-/* 背景：两团极淡的暖色/冷色光晕，承担「细渐变点缀」，不干扰正文 */
-.page-wash {
-  background-image:
-    radial-gradient(58rem 34rem at 102% -12%, rgba(168, 69, 44, 0.13), transparent 62%),
-    radial-gradient(46rem 30rem at -12% 108%, rgba(47, 97, 82, 0.1), transparent 64%);
 }
 
 @keyframes rise {
   from {
     opacity: 0;
-    transform: translateY(10px);
+    transform: translateY(6px);
   }
   to {
     opacity: 1;
@@ -92,7 +76,7 @@
 }
 
 .rise {
-  animation: rise 0.55s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: rise 0.32s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 @keyframes shimmer {
@@ -104,7 +88,7 @@
 .skeleton {
   position: relative;
   overflow: hidden;
-  background: var(--color-paper-deep);
+  background: #edeff2;
 }
 
 .skeleton::after {
@@ -112,30 +96,19 @@
   position: absolute;
   inset: 0;
   transform: translateX(-100%);
-  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.65), transparent);
-  animation: shimmer 1.6s ease-in-out infinite;
-}
-
-@keyframes bar-grow {
-  from {
-    transform: scaleX(0);
-  }
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.7), transparent);
+  animation: shimmer 1.4s ease-in-out infinite;
 }
 
 .progress-bar {
   transform-origin: left center;
-  animation: bar-grow 0.4s cubic-bezier(0.16, 1, 0.3, 1);
-  transition: width 0.25s ease-out;
+  transition: width 0.2s ease-out;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .rise,
   .progress-bar {
     animation: none;
-  }
-  *,
-  *::before,
-  *::after {
-    transition-duration: 0.01ms !important;
+    transition: none;
   }
 }
