@@ -123,7 +123,7 @@ export function SettingsView() {
     <div className="mx-auto w-full max-w-2xl px-5 py-10 sm:px-8">
       <div className="flex items-center justify-between">
         <div>
-          <Link href="/" className="font-mono text-xs text-ink-muted hover:text-ink">
+          <Link href="/" prefetch={false} className="font-mono text-xs text-ink-muted hover:text-ink">
             ← 返回文件库
           </Link>
           <h1 className="mt-2 font-display text-2xl text-ink">设置</h1>

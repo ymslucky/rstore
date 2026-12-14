@@ -192,6 +192,7 @@ export function Workbench() {
         <div className="mt-auto space-y-2 border-t border-line px-3 py-4">
           <Link
             href="/settings"
+            prefetch={false}
             className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-ink-soft transition-colors hover:bg-raise"
           >
             <IconSettings className="size-4" />
