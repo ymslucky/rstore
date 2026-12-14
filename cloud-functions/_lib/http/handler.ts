@@ -96,7 +96,11 @@ export function createHandler(
       } else {
         console.warn(`[files][${id}] ${appError.code}: ${appError.message}`);
       }
-      const response = fail(appError.code, appError.message, appError.status);
+      const detail =
+        appError.status >= 500 && error instanceof Error
+          ? `（${error.name}: ${error.message.slice(0, 200)}）`
+          : '' ;
+      const response = fail(appError.code, `${appError.message}${detail}`, appError.status);
       response.headers.set('X-Request-Id', id);
       return response;
     }

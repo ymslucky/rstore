@@ -203,7 +203,13 @@ export function createFilesService(store: FileStore, settings: AppSettings) {
         );
       }
 
-      const existing: FileMeta | null = await repository.readMeta(key);
+      let existing: FileMeta | null = null;
+      try {
+        existing = await repository.readMeta(key);
+      } catch (error) {
+        // 元信息读不到不影响登记；列表会用 key 兜底展示
+        console.warn('[files] 读取元信息失败', key, error);
+      }
       const item: FileItem = {
         key,
         name,
