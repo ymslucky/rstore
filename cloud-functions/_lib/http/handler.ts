@@ -2,7 +2,7 @@
 import { EdgeOneBlobStore } from '../adapters/edgeone-blob';
 import { STORE_NAME } from '../config';
 import { AppError, toAppError } from '../domain/errors';
-import { requireSession } from '../auth/session';
+import { createSecurityService } from '../services/security-service';
 import { SettingsRepository } from '../repositories/settings-repository';
 import type { FilesService } from '../services/files-service';
 import { createFilesService } from '../services/files-service';
@@ -48,6 +48,10 @@ export async function settingsService(context: FunctionContext): Promise<Setting
   return createSettingsService(new SettingsRepository(store, STORE_NAME));
 }
 
+export function securityService(context: FunctionContext) {
+  return createSecurityService(new EdgeOneBlobStore(STORE_NAME), STORE_NAME, context);
+}
+
 /**
  * 统一 handler 外壳：请求 id、错误信封、日志。
  * 路由文件只需要关心「调用哪个用例、返回什么」。
@@ -59,7 +63,9 @@ export function createHandler(
   return async (context) => {
     const id = requestId();
     try {
-      if (!options.public) requireSession(context);
+      if (!options.public && process.env.RSTORE_AUTH_DISABLED !== '1') {
+        await securityService(context).requireSession(context.request);
+      }
       const response = await run(context);
       response.headers.set('X-Request-Id', id);
       return response;

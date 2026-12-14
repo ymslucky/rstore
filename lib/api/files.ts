@@ -1,4 +1,5 @@
-﻿import type { FileItem, ListFilesResponse, PreviewResponse } from "../contracts";
+import type { FileItem, ListFilesResponse, PreviewResponse } from "../contracts";
+import { readToken } from "../auth/token";
 import { ApiError, postJson, request } from "./http";
 
 export type UploadTicket = {
@@ -68,7 +69,10 @@ export async function uploadFileViaServer(
   try {
     response = await fetch(`/api/files/upload?${query.toString()}`, {
       method: "POST",
-      headers: { "Content-Type": "application/octet-stream" },
+      headers: {
+        "Content-Type": "application/octet-stream",
+        ...(readToken() ? { Authorization: `Bearer ${readToken()}` } : {}),
+      },
       body: file,
       signal,
     });
@@ -92,10 +96,9 @@ export function removeFile(key: string): Promise<{ ok: boolean; key: string }> {
   );
 }
 
-export function downloadHref(key: string, options: { inline?: boolean } = {}): string {
-  const query = new URLSearchParams({ key });
-  if (options.inline) query.set("disposition", "inline");
-  return `/api/files/download?${query.toString()}`;
+export function downloadHref(file: FileItem, options: { inline?: boolean } = {}): string {
+  const base = file.downloadUrl ?? `/api/files/download?key=${encodeURIComponent(file.key)}`;
+  return options.inline ? `${base}&disposition=inline` : base;
 }
 
 /** 生成只读分享链接（服务端签名，带有效期） */

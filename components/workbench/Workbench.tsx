@@ -1,6 +1,7 @@
-﻿/* eslint-disable react-hooks/refs, react-hooks/set-state-in-effect */
+/* eslint-disable react-hooks/refs, react-hooks/set-state-in-effect */
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import {
@@ -19,8 +20,9 @@ import {
   IconUpload,
 } from "@/components/icons";
 import { downloadHref, previewText } from "@/lib/api/files";
+import { clearSession } from "@/lib/auth/token";
 import { messageOf } from "@/lib/api/http";
-import { SETTINGS_BOUNDS, type FileItem, type SortKey } from "@/lib/contracts";
+import { type SortKey } from "@/lib/contracts";
 import { cn } from "@/lib/utils/cn";
 import { formatBytes, formatTime, kindOf, type FileKind } from "@/lib/utils/format";
 import { useWorkbench } from "./useWorkbench";
@@ -130,18 +132,18 @@ export function Workbench() {
           ))}
         </nav>
         <div className="mt-auto space-y-2 border-t border-line px-3 py-4">
-          <button
-            type="button"
-            onClick={workbench.openSettings}
+          <Link
+            href="/settings"
             className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-ink-soft transition-colors hover:bg-raise"
           >
             <IconSettings className="size-4" />
             设置
-          </button>
+          </Link>
           <button
             type="button"
             onClick={() => {
-              void fetch("/api/auth/logout", { method: "POST" }).finally(() => window.location.reload());
+              clearSession();
+              window.location.href = "/";
             }}
             className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-xs text-ink-muted transition-colors hover:bg-raise hover:text-ink"
           >
@@ -333,7 +335,7 @@ export function Workbench() {
                           {kindOf(file.name, file.type) === "image" ? (
                             // eslint-disable-next-line @next/next/no-img-element
                             <img
-                              src={downloadHref(file.key, { inline: true })}
+                              src={downloadHref(file, { inline: true })}
                               alt={file.name}
                               loading="lazy"
                               className="size-full object-cover"
@@ -431,7 +433,7 @@ export function Workbench() {
                         <td className="px-4 py-2">
                           <div className="flex justify-end gap-1">
                             <a
-                              href={downloadHref(file.key)}
+                              href={downloadHref(file)}
                               download={file.name}
                               onClick={(event) => event.stopPropagation()}
                               aria-label={`下载 ${file.name}`}
@@ -475,14 +477,7 @@ export function Workbench() {
 
           {/* 检查器 */}
           <aside className="hidden w-[340px] shrink-0 overflow-auto border-l border-line bg-surface lg:block">
-            {workbench.inspector?.kind === "settings" ? (
-              <SettingsPane
-                initial={workbench.settings}
-                saving={workbench.busy}
-                onClose={() => workbench.setInspector(null)}
-                onSave={workbench.saveSettings}
-              />
-            ) : active ? (
+            {active ? (
               <div className="flex h-full flex-col">
                 <div className="flex items-center justify-between border-b border-line px-4 py-3">
                   <p className="truncate font-medium text-ink" title={active.name}>
@@ -502,13 +497,13 @@ export function Workbench() {
                   {kindOf(active.name, active.type) === "image" ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
-                      src={downloadHref(active.key, { inline: true })}
+                      src={downloadHref(active, { inline: true })}
                       alt={active.name}
                       className="mx-auto max-h-64 rounded object-contain"
                     />
                   ) : active.type === "application/pdf" ? (
                     <iframe
-                      src={downloadHref(active.key, { inline: true })}
+                      src={downloadHref(active, { inline: true })}
                       title={active.name}
                       className="h-64 w-full rounded border border-line bg-surface"
                     />
@@ -584,7 +579,7 @@ export function Workbench() {
                   )}
                   <div className="flex gap-2">
                     <a
-                      href={downloadHref(active.key)}
+                      href={downloadHref(active)}
                       download={active.name}
                       className="flex-1 rounded-md border border-line px-3 py-2 text-center text-xs text-ink-soft hover:bg-raise"
                     >
@@ -717,122 +712,6 @@ export function Workbench() {
           </div>
         </div>
       )}
-    </div>
-  );
-}
-
-function SettingsPane({
-  initial,
-  saving,
-  onClose,
-  onSave,
-}: {
-  initial: import("@/lib/contracts").AppSettings;
-  saving: boolean;
-  onClose: () => void;
-  onSave: (settings: import("@/lib/contracts").AppSettings) => Promise<import("@/lib/contracts").AppSettings>;
-}) {
-  const [form, setForm] = useState(() => ({
-    maxFileMb: String(Math.round(initial.maxFileBytes / 1024 / 1024)),
-    proxyMb: String(Math.round(initial.maxProxyBytes / 1024 / 1024)),
-    maxList: String(initial.maxList),
-    ttl: String(initial.uploadUrlTtlSeconds),
-  }));
-  const [error, setError] = useState<string | null>(null);
-  const [localBusy, setLocalBusy] = useState(false);
-
-  const submit = async () => {
-    const maxFileMb = Number(form.maxFileMb);
-    const proxyMb = Number(form.proxyMb);
-    const maxList = Number(form.maxList);
-    const ttl = Number(form.ttl);
-    if (![maxFileMb, proxyMb, maxList, ttl].every((value) => Number.isInteger(value))) {
-      setError("请填写整数。");
-      return;
-    }
-    if (
-      maxFileMb * 1024 * 1024 < SETTINGS_BOUNDS.maxFileBytes.min ||
-      maxFileMb * 1024 * 1024 > SETTINGS_BOUNDS.maxFileBytes.max ||
-      proxyMb < 0 ||
-      proxyMb > SETTINGS_BOUNDS.maxProxyBytes.max / 1024 / 1024 ||
-      (proxyMb > 0 && proxyMb > maxFileMb) ||
-      maxList < SETTINGS_BOUNDS.maxList.min ||
-      maxList > SETTINGS_BOUNDS.maxList.max ||
-      ttl < SETTINGS_BOUNDS.uploadUrlTtlSeconds.min ||
-      ttl > SETTINGS_BOUNDS.uploadUrlTtlSeconds.max
-    ) {
-      setError("数值超出允许范围。");
-      return;
-    }
-    setError(null);
-    setLocalBusy(true);
-    try {
-      await onSave({
-        maxFileBytes: maxFileMb * 1024 * 1024,
-        maxProxyBytes: proxyMb * 1024 * 1024,
-        maxList,
-        uploadUrlTtlSeconds: ttl,
-      });
-      onClose();
-    } catch (saveError) {
-      setError(messageOf(saveError));
-    } finally {
-      setLocalBusy(false);
-    }
-  };
-
-  return (
-    <div className="flex h-full flex-col">
-      <div className="flex items-center justify-between border-b border-line px-4 py-3">
-        <p className="font-medium text-ink">设置</p>
-        <button type="button" onClick={onClose} aria-label="关闭设置" className="grid size-7 place-items-center rounded text-ink-muted hover:bg-raise hover:text-ink">
-          <IconClose className="size-3.5" />
-        </button>
-      </div>
-      <div className="flex-1 space-y-3 overflow-auto p-4">
-        {(
-          [
-            ["maxFileMb", "单个文件上限", "MB", "1–25"],
-            ["proxyMb", "中转上限", "MB", "0–5，0 表示关闭"],
-            ["maxList", "列表上限", "条", "1–500"],
-            ["ttl", "链接有效期", "秒", "60–3600"],
-          ] as const
-        ).map(([key, label, unit, hint]) => (
-          <label key={key} className="block">
-            <span className="flex items-baseline justify-between text-xs text-ink-soft">
-              <span>{label}</span>
-              <span className="text-[10px] text-ink-muted">{hint}</span>
-            </span>
-            <div className="mt-1 flex items-center gap-2">
-              <input
-                type="number"
-                value={form[key]}
-                onChange={(event) => setForm((previous) => ({ ...previous, [key]: event.target.value }))}
-                className="w-full rounded-md border border-line bg-canvas px-2 py-1.5 text-xs text-ink outline-none focus:border-brand"
-              />
-              <span className="text-[10px] text-ink-muted">{unit}</span>
-            </div>
-          </label>
-        ))}
-        {error && <p className="rounded bg-danger-soft px-2 py-1.5 text-[11px] text-danger">{error}</p>}
-      </div>
-      <div className="flex gap-2 border-t border-line p-4">
-        <button
-          type="button"
-          onClick={() => setForm({ maxFileMb: "24", proxyMb: "4", maxList: "200", ttl: "600" })}
-          className="flex-1 rounded-md border border-line px-3 py-2 text-xs text-ink-soft hover:bg-raise"
-        >
-          恢复默认
-        </button>
-        <button
-          type="button"
-          onClick={() => void submit()}
-          disabled={saving || localBusy}
-          className="flex-1 rounded-md bg-brand px-3 py-2 text-xs font-medium text-white disabled:opacity-60"
-        >
-          {localBusy ? "保存中…" : "保存"}
-        </button>
-      </div>
     </div>
   );
 }

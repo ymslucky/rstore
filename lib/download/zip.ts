@@ -55,7 +55,7 @@ export async function downloadAsZip(
   const entries: ZipEntry[] = [];
   for (let index = 0; index < files.length; index += 1) {
     const file = files[index];
-    const response = await fetch(downloadHref(file.key, { inline: true }));
+    const response = await fetch(downloadHref(file, { inline: true }));
     if (!response.ok) throw new Error(`「${file.name}」下载失败，请重试。`);
     entries.push({ name: file.name, data: new Uint8Array(await response.arrayBuffer()) });
     onProgress(index + 1, files.length);

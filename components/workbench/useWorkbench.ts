@@ -1,27 +1,18 @@
-﻿/* eslint-disable react-hooks/refs */
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { getSettings, updateSettings } from "@/lib/api/settings";
-import {
-  BATCH_DELETE_MAX,
-  DEFAULT_SETTINGS,
-  ZIP_MAX_BYTES,
-  type AppSettings,
-  type FileItem,
-  type SortKey,
-} from "@/lib/contracts";
-import { downloadAsZip, selectedTotalBytes } from "@/lib/download/zip";
-import { messageOf } from "@/lib/api/http";
 import { createShareLink } from "@/lib/api/files";
+import { messageOf } from "@/lib/api/http";
+import { ZIP_MAX_BYTES, type FileItem, type SortKey } from "@/lib/contracts";
+import { downloadAsZip, selectedTotalBytes } from "@/lib/download/zip";
 import { filterFiles, sortFiles, type KindFilter } from "@/lib/utils/file-view";
 import { useFileLibrary } from "@/components/file-manager/useFileLibrary";
 
 export type ViewMode = "list" | "grid";
-export type InspectorMode = { kind: "file"; key: string } | { kind: "settings" } | null;
+export type InspectorMode = { kind: "file"; key: string } | null;
 
-/** 工作台状态：在数据 hook 之上管理选择、筛选、视图、检查器与设置 */
+/** 工作台状态：数据 hook 之上管理选择、筛选、视图与检查器 */
 export function useWorkbench() {
   const library = useFileLibrary();
   const [search, setSearch] = useState("");
@@ -32,15 +23,8 @@ export function useWorkbench() {
   const [inspector, setInspector] = useState<InspectorMode>(null);
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
   const lastSelected = useRef<string | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    getSettings()
-      .then((response) => setSettings(response.settings))
-      .catch(() => undefined);
-  }, []);
 
   const visible = useMemo(
     () => sortFiles(filterFiles(library.files, { search, kind }), sort),
@@ -81,28 +65,14 @@ export function useWorkbench() {
     [visible],
   );
 
-  const selectAll = useCallback(() => {
-    setSelected(new Set(visible.map((file) => file.key)));
-  }, [visible]);
-
+  const selectAll = useCallback(
+    () => setSelected(new Set(visible.map((file) => file.key))),
+    [visible],
+  );
   const clearSelection = useCallback(() => setSelected(new Set()), []);
-
   const activate = useCallback((file: FileItem | null) => {
     setInspector(file ? { kind: "file", key: file.key } : null);
   }, []);
-
-  const openSettings = useCallback(() => setInspector({ kind: "settings" }), []);
-
-  const saveSettings = useCallback(
-    async (next: AppSettings) => {
-      const response = await updateSettings(next);
-      setSettings(response.settings);
-      library.applyLimits(response.settings);
-      library.pushToast("success", "设置已保存");
-      return response.settings;
-    },
-    [library],
-  );
 
   const copyLink = useCallback(
     (file: FileItem) => {
@@ -159,7 +129,6 @@ export function useWorkbench() {
     [library],
   );
 
-  // 键盘：⌘/Ctrl+K 聚焦搜索、Esc 清空选择/关闭检查器、Delete 批量删除
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
@@ -207,9 +176,6 @@ export function useWorkbench() {
     inspector,
     setInspector,
     activate,
-    openSettings,
-    settings,
-    saveSettings,
     copyLink,
     zipSelected,
     removeSelected,
@@ -218,6 +184,5 @@ export function useWorkbench() {
     confirming,
     setConfirming,
     busy,
-    canBatchDelete: selected.size > 0 && selected.size <= BATCH_DELETE_MAX,
   };
 }

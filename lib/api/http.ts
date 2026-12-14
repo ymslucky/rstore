@@ -1,3 +1,4 @@
+import { readToken, clearSession } from "../auth/token";
 import type { ApiFailure } from "../contracts";
 
 export class ApiError extends Error {
@@ -46,14 +47,18 @@ async function toApiError(response: Response): Promise<ApiError> {
 
 export async function request<T>(url: string, init?: RequestInit): Promise<T> {
   let response: Response;
+  const headers = new Headers(init?.headers);
+  const token = readToken();
+  if (token) headers.set("Authorization", `Bearer ${token}`);
   try {
-    response = await fetch(url, init);
+    response = await fetch(url, { ...init, headers });
   } catch {
     throw new ApiError("NETWORK_ERROR", "网络连接失败，请检查网络后重试。", 0);
   }
 
   if (!response.ok) {
     if (response.status === 401 && typeof window !== "undefined") {
+      clearSession();
       window.dispatchEvent(new Event("rstore:unauthorized"));
     }
     throw await toApiError(response);

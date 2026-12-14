@@ -11,7 +11,11 @@ export type FileMeta = {
   etag?: string;
 };
 
-export type FileItem = FileMeta & { key: string };
+export type FileItem = FileMeta & {
+  key: string;
+  /** 短时签名下载地址（列表接口返回，用于图片预览与下载，避免依赖 Cookie） */
+  downloadUrl?: string;
+};
 
 export type ApiFailure = { error: { code: string; message: string } };
 
@@ -58,6 +62,12 @@ export const API_ERROR_CODES = {
   invalidSize: 'INVALID_SIZE',
   invalidName: 'INVALID_NAME',
   invalidSettings: 'INVALID_SETTINGS',
+  setupRequired: 'SETUP_REQUIRED',
+  setupDone: 'SETUP_DONE',
+  legacyPasswordRequired: 'LEGACY_PASSWORD_REQUIRED',
+  weakPassword: 'WEAK_PASSWORD',
+  invalidPassword: 'INVALID_PASSWORD',
+  tooManyAttempts: 'TOO_MANY_ATTEMPTS',
   fileTooLarge: 'FILE_TOO_LARGE',
   proxyTooLarge: 'FALLBACK_TOO_LARGE',
   proxyDisabled: 'PROXY_DISABLED',
