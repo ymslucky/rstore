@@ -8,6 +8,7 @@ import {
   StoragesRepository,
 } from '../cloud-functions/_lib/repositories/storages-repository';
 import { createStorageService } from '../cloud-functions/_lib/services/storage-service';
+import { effectiveLimits } from '../cloud-functions/_lib/domain/limits';
 
 function makeService() {
   resetStoragesCache();
@@ -102,5 +103,52 @@ describe('存储注册表', () => {
     const id = created.storages.find((storage) => storage.name === '临时')!.id;
     const { storages } = await service.remove(id);
     assert.equal(storages.some((storage) => storage.id === id), false);
+  });
+});
+
+describe('存储级单文件上限', () => {
+  it('保存并回显存储级上限，留空回落默认', async () => {
+    const { service } = makeService();
+    const created = await service.save({
+      name: '大文件库',
+      kind: 's3',
+      maxFileBytes: 1024 * 1024 * 1024,
+      s3: {
+        endpoint: 'https://s3.example.com',
+        region: 'auto',
+        bucket: 'b',
+        accessKeyId: 'AK',
+        secretAccessKey: 's',
+      },
+    });
+    const added = created.storages.find((storage) => storage.name === '大文件库')!;
+    assert.equal(added.maxFileBytes, 1024 * 1024 * 1024);
+
+    const cleared = await service.save({
+      id: added.id,
+      name: '大文件库',
+      kind: 's3',
+      maxFileBytes: null,
+      s3: { endpoint: 'https://s3.example.com', region: 'auto', bucket: 'b', accessKeyId: '' },
+    });
+    assert.equal(cleared.storages.find((storage) => storage.id === added.id)?.maxFileBytes, undefined);
+  });
+
+  it('内置存储可以覆盖全局上限', async () => {
+    const { service } = makeService();
+    const updated = await service.save({ id: 'blob', name: '本地存储', kind: 'blob', maxFileBytes: 50 * 1024 * 1024 });
+    assert.equal(updated.storages[0].maxFileBytes, 50 * 1024 * 1024);
+  });
+
+  it('生效限制：S3 默认 500MB，Blob 跟随全局', () => {
+    const settings = { maxFileBytes: 24 * 1024 * 1024, maxProxyBytes: 4 * 1024 * 1024, maxList: 200, uploadUrlTtlSeconds: 600 };
+    const blob = { id: 'blob', name: '本地', kind: 'blob' as const };
+    const s3 = { id: 's3', name: 'S3', kind: 's3' as const };
+    assert.equal(effectiveLimits(settings, blob).maxFileBytes, settings.maxFileBytes);
+    assert.equal(effectiveLimits(settings, s3).maxFileBytes, 500 * 1024 * 1024);
+    assert.equal(
+      effectiveLimits(settings, { ...s3, maxFileBytes: 1024 }).maxFileBytes,
+      1024,
+    );
   });
 });

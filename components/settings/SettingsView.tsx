@@ -12,7 +12,7 @@ import { StoragesSection } from "./StoragesSection";
 type Session = { token: string; expiresAt: number };
 
 const LIMIT_FIELDS = [
-  { key: "maxFileMb", label: "单个文件上传上限", unit: "MB", hint: "1–25" },
+  { key: "maxFileMb", label: "本地存储默认上限", unit: "MB", hint: "1–25；S3 在存储里单独配置" },
   { key: "proxyMb", label: "服务端中转上限", unit: "MB", hint: "0–5，0 表示关闭" },
   { key: "maxList", label: "每页加载数量", unit: "个", hint: "1–500" },
   { key: "ttl", label: "上传链接有效期", unit: "秒", hint: "60–3600" },

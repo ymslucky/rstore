@@ -126,7 +126,7 @@ export function useWorkbench(storageId?: string) {
     async (key: string, name: string) => {
       await library.rename(key, name);
     },
-    [library, storageId],
+    [library],
   );
 
   useEffect(() => {

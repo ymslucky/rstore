@@ -5,11 +5,12 @@ import { useCallback, useEffect, useState } from "react";
 
 import { getStorages, removeStorage, saveStorage, testStorage } from "@/lib/api/storages";
 import { messageOf } from "@/lib/api/http";
-import type { StorageSummary } from "@/lib/contracts";
+import { DEFAULT_S3_MAX_FILE_BYTES, type StorageSummary } from "@/lib/contracts";
 
 type StorageForm = {
   id?: string;
   name: string;
+  maxFileMb: string;
   endpoint: string;
   region: string;
   bucket: string;
@@ -20,6 +21,7 @@ type StorageForm = {
 
 const EMPTY_FORM: StorageForm = {
   name: "",
+  maxFileMb: "",
   endpoint: "",
   region: "auto",
   bucket: "",
@@ -58,6 +60,7 @@ export function StoragesSection() {
     setForm({
       id: storage.id,
       name: storage.name,
+      maxFileMb: storage.maxFileBytes ? String(Math.round(storage.maxFileBytes / 1024 / 1024)) : "",
       endpoint: storage.s3?.endpoint ?? "",
       region: storage.s3?.region ?? "auto",
       bucket: storage.s3?.bucket ?? "",
@@ -68,6 +71,11 @@ export function StoragesSection() {
   };
 
   const editingBuiltin = form?.id === "blob";
+  const maxFileBytes = form
+    ? form.maxFileMb.trim() === ""
+      ? null
+      : Math.round(Number(form.maxFileMb) * 1024 * 1024)
+    : null;
   const save = async () => {
     if (!form) return;
     setBusy(true);
@@ -75,7 +83,12 @@ export function StoragesSection() {
     setMessage(null);
     try {
       if (editingBuiltin) {
-        const response = await saveStorage({ id: "blob", name: form.name, kind: "blob" });
+        const response = await saveStorage({
+          id: "blob",
+          name: form.name,
+          kind: "blob",
+          maxFileBytes,
+        });
         setStorages(response.storages);
         setForm(null);
         setMessage("已保存");
@@ -85,6 +98,7 @@ export function StoragesSection() {
         id: form.id,
         name: form.name,
         kind: "s3",
+        maxFileBytes,
         s3: {
           endpoint: form.endpoint,
           region: form.region,
@@ -174,6 +188,14 @@ export function StoragesSection() {
                   {storage.s3.bucket} @ {storage.s3.endpoint.replace(/^https:\/\//, "")}
                 </p>
               )}
+              <p className="mt-0.5 font-mono text-[11px] text-ink-muted">
+                单文件上限：
+                {storage.maxFileBytes
+                  ? `${Math.round(storage.maxFileBytes / 1024 / 1024)} MB`
+                  : storage.builtin
+                    ? "跟随全局设置"
+                    : `${Math.round(DEFAULT_S3_MAX_FILE_BYTES / 1024 / 1024)} MB（默认）`}
+              </p>
             </div>
             {storage.s3 && (
               <button
@@ -239,6 +261,24 @@ export function StoragesSection() {
                 placeholder="例如：素材库"
                 className="mt-1 w-full rounded-md border border-line bg-surface px-3 py-2 text-sm text-ink outline-none focus:border-brand"
               />
+            </label>
+            <label className="block">
+              <span className="text-xs text-ink-soft">单文件上限</span>
+              <div className="mt-1 flex items-center gap-2">
+                <input
+                  type="number"
+                  min={1}
+                  value={form.maxFileMb}
+                  onChange={(event) => setForm({ ...form, maxFileMb: event.target.value })}
+                  placeholder={
+                    editingBuiltin
+                      ? "留空跟随全局设置"
+                      : `留空使用默认 ${Math.round(DEFAULT_S3_MAX_FILE_BYTES / 1024 / 1024)} MB`
+                  }
+                  className="w-full rounded-md border border-line bg-surface px-3 py-2 text-sm text-ink outline-none focus:border-brand"
+                />
+                <span className="text-[10px] text-ink-muted">MB</span>
+              </div>
             </label>
             {!editingBuiltin && (
               <>

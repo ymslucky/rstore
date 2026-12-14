@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 
 import {
+  MAX_FILE_BYTES_LIMIT,
   type StorageSaveRequest,
   type StorageSummary,
   type StoragesResponse,
@@ -14,12 +15,13 @@ import {
 } from '../repositories/storages-repository';
 
 export function toSummary(storage: StoredStorage): StorageSummary {
+  const base: Pick<StorageSummary, 'id' | 'name'> = { id: storage.id, name: storage.name };
   if (storage.kind === 's3' && storage.s3) {
     return {
-      id: storage.id,
-      name: storage.name,
+      ...base,
       kind: 's3',
       builtin: false,
+      ...(storage.maxFileBytes ? { maxFileBytes: storage.maxFileBytes } : {}),
       s3: {
         endpoint: storage.s3.endpoint,
         region: storage.s3.region,
@@ -30,7 +32,12 @@ export function toSummary(storage: StoredStorage): StorageSummary {
       },
     };
   }
-  return { id: storage.id, name: storage.name, kind: 'blob', builtin: true };
+  return {
+    ...base,
+    kind: 'blob',
+    builtin: true,
+    ...(storage.maxFileBytes ? { maxFileBytes: storage.maxFileBytes } : {}),
+  };
 }
 
 function slug(name: string): string {
@@ -39,8 +46,7 @@ function slug(name: string): string {
     .replace(/[^a-z0-9\u4e00-\u9fa5]+/g, '-')
     .replace(/^-+|-+$/g, '')
     .slice(0, 24);
-  const suffix = crypto.randomBytes(2).toString('hex');
-  return `${base || 'storage'}-${suffix}`;
+  return `${base || 'storage'}-${crypto.randomBytes(2).toString('hex')}`;
 }
 
 function requireText(value: unknown, label: string, max = 120): string {
@@ -53,12 +59,21 @@ function requireText(value: unknown, label: string, max = 120): string {
   return value.trim();
 }
 
+function resolveMaxFileBytes(value: number | null | undefined): number | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (!Number.isInteger(value) || value <= 0) {
+    throw new AppError('INVALID_STORAGE', '单文件上限必须是正整数（字节）。', 400);
+  }
+  if (value > MAX_FILE_BYTES_LIMIT) {
+    throw new AppError('INVALID_STORAGE', '单文件上限不能超过 5 GB。', 400);
+  }
+  return value;
+}
+
 export type StorageService = ReturnType<typeof createStorageService>;
 
 export function createStorageService(repository: StoragesRepository) {
-  async function read(): Promise<StoredStorage[]> {
-    return repository.read();
-  }
+  const read = () => repository.read();
 
   return {
     async list(): Promise<StoragesResponse> {
@@ -79,15 +94,22 @@ export function createStorageService(repository: StoragesRepository) {
       if (input.kind !== 'blob' && input.kind !== 's3') {
         throw new AppError('INVALID_STORAGE', '存储类型不合法。', 400);
       }
-
       const storages = await read();
       const existing = input.id ? storages.find((storage) => storage.id === input.id) : undefined;
       if (input.id && !existing) {
         throw new AppError('STORAGE_NOT_FOUND', '要修改的存储不存在。', 404);
       }
+
+      // 未传 → 保留原值；传 null → 清除（回落到类型默认）
+      const requested =
+        input.maxFileBytes === undefined
+          ? existing?.maxFileBytes
+          : resolveMaxFileBytes(input.maxFileBytes);
+
       if (existing?.id === BUILTIN_STORAGE.id) {
-        if (!existing.name) throw new AppError('INVALID_STORAGE', '内置存储名称不合法。', 400);
         existing.name = name;
+        if (requested) existing.maxFileBytes = requested;
+        else delete existing.maxFileBytes;
         await repository.write(storages);
         return { storages: storages.map(toSummary) };
       }
@@ -106,10 +128,8 @@ export function createStorageService(repository: StoragesRepository) {
         if (!accessKeyId) {
           throw new AppError('INVALID_STORAGE', '请填写 Access Key ID。', 400);
         }
-        const secretInput =
-          typeof s3.secretAccessKey === 'string' ? s3.secretAccessKey.trim() : '';
-        const existingSecret = existing?.s3?.secretAccessKey ?? '';
-        const secretAccessKey = secretInput || existingSecret;
+        const secretInput = typeof s3.secretAccessKey === 'string' ? s3.secretAccessKey.trim() : '';
+        const secretAccessKey = secretInput || (existing?.s3?.secretAccessKey ?? '');
         if (!secretAccessKey) {
           throw new AppError('INVALID_STORAGE', '请填写 Secret Access Key。', 400);
         }
@@ -117,6 +137,7 @@ export function createStorageService(repository: StoragesRepository) {
           id: existing?.id ?? slug(name),
           name,
           kind: 's3',
+          ...(requested ? { maxFileBytes: requested } : {}),
           s3: {
             endpoint,
             region: requireText(s3.region, 'Region', 60),
@@ -127,7 +148,12 @@ export function createStorageService(repository: StoragesRepository) {
           },
         };
       } else {
-        record = { id: existing?.id ?? slug(name), name, kind: 'blob' };
+        record = {
+          id: existing?.id ?? slug(name),
+          name,
+          kind: 'blob',
+          ...(requested ? { maxFileBytes: requested } : {}),
+        };
       }
 
       const next = existing
@@ -138,17 +164,6 @@ export function createStorageService(repository: StoragesRepository) {
       }
       await repository.write(next);
       return { storages: next.map(toSummary) };
-    },
-
-    /** 测试连通性：列出 1 个对象即可 */
-    async test(id: unknown): Promise<{ ok: boolean; message: string; objects?: number }> {
-      const storage = await this.resolve(typeof id === 'string' ? id : undefined);
-      try {
-        const result = await fileStoreFor(storage).list('files/', { limit: 1 });
-        return { ok: true, message: '连接正常', objects: result.objects.length };
-      } catch (error) {
-        return { ok: false, message: error instanceof Error ? error.message : '连接失败' };
-      }
     },
 
     async remove(id: unknown): Promise<StoragesResponse> {
@@ -163,6 +178,17 @@ export function createStorageService(repository: StoragesRepository) {
       const next = storages.filter((storage) => storage.id !== storageId);
       await repository.write(next);
       return { storages: next.map(toSummary) };
+    },
+
+    /** 测试连通性：列出 1 个对象即可 */
+    async test(id: unknown): Promise<{ ok: boolean; message: string; objects?: number }> {
+      const storage = await this.resolve(typeof id === 'string' ? id : undefined);
+      try {
+        const result = await fileStoreFor(storage).list('files/', { limit: 1 });
+        return { ok: true, message: '连接正常', objects: result.objects.length };
+      } catch (error) {
+        return { ok: false, message: error instanceof Error ? error.message : '连接失败' };
+      }
     },
   };
 }

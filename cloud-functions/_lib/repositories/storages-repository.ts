@@ -16,6 +16,8 @@ export type StoredStorage = {
   id: string;
   name: string;
   kind: 'blob' | 's3';
+  /** 单文件上限（字节）；未配置时按类型默认 */
+  maxFileBytes?: number;
   s3?: StoredS3;
 };
 
@@ -40,6 +42,12 @@ function normalize(raw: unknown): StoredStorage[] {
       const value = item as Partial<StoredStorage>;
       if (typeof value.id !== 'string' || typeof value.name !== 'string') continue;
       if (value.kind !== 'blob' && value.kind !== 's3') continue;
+      const maxFileBytes =
+        typeof value.maxFileBytes === 'number' &&
+        Number.isFinite(value.maxFileBytes) &&
+        value.maxFileBytes > 0
+          ? Math.trunc(value.maxFileBytes)
+          : undefined;
       if (value.kind === 's3') {
         const s3 = value.s3;
         if (
@@ -56,6 +64,7 @@ function normalize(raw: unknown): StoredStorage[] {
           id: value.id,
           name: value.name,
           kind: 's3',
+          ...(maxFileBytes ? { maxFileBytes } : {}),
           s3: {
             endpoint: s3.endpoint,
             region: s3.region,
@@ -66,11 +75,13 @@ function normalize(raw: unknown): StoredStorage[] {
           },
         });
       } else if (value.id !== BUILTIN_STORAGE.id) {
-        list.push({ id: value.id, name: value.name, kind: 'blob' });
+        list.push({ id: value.id, name: value.name, kind: 'blob', ...(maxFileBytes ? { maxFileBytes } : {}) });
       }
     }
   }
-  return [BUILTIN_STORAGE, ...list.filter((entry) => entry.id !== BUILTIN_STORAGE.id)];
+  const storedBuiltin = list.find((entry) => entry.id === BUILTIN_STORAGE.id);
+  const builtin = storedBuiltin ? { ...BUILTIN_STORAGE, ...storedBuiltin } : BUILTIN_STORAGE;
+  return [builtin, ...list.filter((entry) => entry.id !== BUILTIN_STORAGE.id)];
 }
 
 export class StoragesRepository {

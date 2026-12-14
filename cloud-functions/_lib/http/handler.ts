@@ -6,6 +6,7 @@ import { createSecurityService } from '../services/security-service';
 import { StoragesRepository } from '../repositories/storages-repository';
 import { createStorageService } from '../services/storage-service';
 import { fileStoreFor } from '../services/storage-factory';
+import { effectiveLimits } from '../domain/limits';
 import { SettingsRepository } from '../repositories/settings-repository';
 import type { FilesService } from '../services/files-service';
 import { createFilesService } from '../services/files-service';
@@ -50,7 +51,7 @@ export async function filesService(
   const control = new EdgeOneBlobStore(STORE_NAME);
   const settings = await new SettingsRepository(control, STORE_NAME).read();
   const storage = await storageService(context).resolve(storageId);
-  return createFilesService(fileStoreFor(storage), settings);
+  return createFilesService(fileStoreFor(storage), effectiveLimits(settings, storage));
 }
 
 export async function settingsService(context: FunctionContext): Promise<SettingsService> {

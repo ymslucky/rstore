@@ -56,6 +56,12 @@ export const PREVIEW_MAX_BYTES = 256 * 1024;
 /** 前端打包 ZIP 的总量上限（超过则禁止打包） */
 export const ZIP_MAX_BYTES = 100 * 1024 * 1024;
 
+/** S3 存储未单独配置时的默认单文件上限（500 MB） */
+export const DEFAULT_S3_MAX_FILE_BYTES = 500 * 1024 * 1024;
+
+/** 单文件上限允许的最大值（5 GB，约等于 S3 单次 PUT 上限） */
+export const MAX_FILE_BYTES_LIMIT = 5 * 1024 * 1024 * 1024;
+
 export const API_ERROR_CODES = {
   invalidBody: 'INVALID_BODY',
   invalidKey: 'INVALID_KEY',
@@ -135,6 +141,8 @@ export type StorageSummary = {
   name: string;
   kind: StorageKind;
   builtin: boolean;
+  /** 该存储配置的单文件上限；未配置时按类型默认值 */
+  maxFileBytes?: number;
   s3?: S3StorageSummary;
 };
 
@@ -144,6 +152,8 @@ export type StorageSaveRequest = {
   id?: string;
   name: string;
   kind: StorageKind;
+  /** 单文件上限（字节）；null 表示清除并回落到类型默认值 */
+  maxFileBytes?: number | null;
   s3?: {
     endpoint: string;
     region: string;
