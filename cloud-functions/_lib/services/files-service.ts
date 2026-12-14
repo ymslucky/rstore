@@ -1,4 +1,4 @@
-﻿import {
+import {
   API_ERROR_CODES,
   BATCH_DELETE_MAX,
   LIST_PAGE_SIZE,
@@ -188,7 +188,13 @@ export function createFilesService(store: FileStore, settings: AppSettings) {
       const size = typeof input.size === 'number' && input.size >= 0 ? input.size : 0;
       const type = normalizeContentType(input.type);
 
-      const existence = await repository.head(key);
+      let existence: 'present' | 'absent' | 'unknown' = 'unknown';
+      try {
+        existence = await repository.head(key);
+      } catch (error) {
+        // 某些 S3 实现会拒绝 HEAD（如密钥缺少读权限）；不应因此让已完成的上传失败
+        console.warn('[files] HEAD 校验失败，按未知处理', key, error);
+      }
       if (existence === 'absent') {
         throw new AppError(
           API_ERROR_CODES.uploadNotFound,
