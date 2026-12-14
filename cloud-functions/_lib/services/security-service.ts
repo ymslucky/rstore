@@ -123,13 +123,10 @@ export function createSecurityService(
     },
 
     /** 为列表里的文件生成短时签名下载地址，避免依赖 Cookie */
-    async signFiles(files: FileItem[]): Promise<FileItem[]> {
+    async signFiles(files: FileItem[], storage: string): Promise<FileItem[]> {
       const config = await load();
       if (!config) return files;
-      return files.map((file) => ({
-        ...file,
-        downloadUrl: signDownload(config.sessionSecret, file.key),
-      }));
+      return files.map((file) => ({ ...file, downloadUrl: signDownload(config.sessionSecret, storage, file.key) }));
     },
 
     /** 分享链接使用的签名密钥（与登录会话同源，但用途隔离在令牌前缀中） */
@@ -138,11 +135,21 @@ export function createSecurityService(
       return config.sessionSecret;
     },
 
-    async verifyDownload(request: Request, key: string): Promise<boolean> {
+    async verifyDownload(request: Request, storage: string, key: string): Promise<boolean> {
       const config = await load();
       if (!config) return false;
       const url = new URL(request.url);
-      if (verifySignedDownload(config.sessionSecret, key, url.searchParams.get('exp'), url.searchParams.get('sig'))) return true;
+      if (
+        verifySignedDownload(
+          config.sessionSecret,
+          storage,
+          key,
+          url.searchParams.get('exp'),
+          url.searchParams.get('sig'),
+        )
+      ) {
+        return true;
+      }
       return verifySession(config.sessionSecret, tokenOf(request));
     },
   };

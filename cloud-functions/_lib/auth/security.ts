@@ -138,19 +138,25 @@ export function verifySession(secret: string, token: string | undefined): boolea
 }
 
 /** 下载/预览用的短时签名 URL，避免依赖 Cookie 或 Authorization 头 */
-export function signDownload(secret: string, key: string, now = Date.now()): string {
+export function signDownload(secret: string, storage: string, key: string, now = Date.now()): string {
   const exp = Math.floor(now / 1000) + DOWNLOAD_TTL_SECONDS;
-  return `/api/files/download?key=${encodeURIComponent(key)}&exp=${exp}&sig=${hmac(
+  return `/api/files/download?storage=${encodeURIComponent(storage)}&key=${encodeURIComponent(key)}&exp=${exp}&sig=${hmac(
     secret,
-    `dl|${key}|${exp}`,
+    `dl|${storage}|${key}|${exp}`,
   )}`;
 }
 
-export function verifyDownload(secret: string, key: string, exp: string | null, sig: string | null): boolean {
+export function verifyDownload(
+  secret: string,
+  storage: string,
+  key: string,
+  exp: string | null,
+  sig: string | null,
+): boolean {
   if (!exp || !sig) return false;
   const expNumber = Number(exp);
   if (!Number.isFinite(expNumber) || expNumber <= Date.now() / 1000) return false;
-  const expected = hmac(secret, `dl|${key}|${expNumber}`);
+  const expected = hmac(secret, `dl|${storage}|${key}|${expNumber}`);
   const a = Buffer.from(sig);
   const b = Buffer.from(expected);
   return a.length === b.length && crypto.timingSafeEqual(a, b);

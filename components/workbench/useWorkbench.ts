@@ -13,8 +13,8 @@ export type ViewMode = "list" | "grid";
 export type InspectorMode = { kind: "file"; key: string } | null;
 
 /** 工作台状态：数据 hook 之上管理选择、筛选、视图与检查器 */
-export function useWorkbench() {
-  const library = useFileLibrary();
+export function useWorkbench(storageId?: string) {
+  const library = useFileLibrary(storageId);
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState<SortKey>("recent");
   const [kind, setKind] = useState<KindFilter>("all");
@@ -76,12 +76,12 @@ export function useWorkbench() {
 
   const copyLink = useCallback(
     (file: FileItem) => {
-      void createShareLink(file.key)
+      void createShareLink(file.key, { storage: storageId })
         .then(({ url }) => navigator.clipboard.writeText(url))
         .then(() => library.pushToast("success", "分享链接已复制（7 天有效）"))
         .catch((error: unknown) => library.pushToast("error", messageOf(error)));
     },
-    [library],
+    [library, storageId],
   );
 
   const zipSelected = useCallback(async () => {
@@ -126,7 +126,7 @@ export function useWorkbench() {
     async (key: string, name: string) => {
       await library.rename(key, name);
     },
-    [library],
+    [library, storageId],
   );
 
   useEffect(() => {

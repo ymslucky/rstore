@@ -4,7 +4,7 @@ import { AppError } from '../domain/errors';
 
 const MAX_DAYS = 30;
 
-type SharePayload = { key: string; exp: number };
+type SharePayload = { key: string; storage: string; exp: number };
 
 function hmac(secret: string, payload: string): string {
   return crypto.createHmac('sha256', secret).update(payload).digest('base64url');
@@ -19,13 +19,19 @@ function decode(value: string): SharePayload {
 }
 
 /** 签名分享令牌：只读、带过期时间，不依赖登录会话 */
-export function createShareToken(key: string, days: number, secret: string, now = Date.now()): string {
+export function createShareToken(
+  storage: string,
+  key: string,
+  days: number,
+  secret: string,
+  now = Date.now(),
+): string {
   const ttlDays = Math.min(MAX_DAYS, Math.max(1, Math.trunc(days)));
-  const body = encode({ key, exp: Math.floor(now / 1000) + ttlDays * 24 * 60 * 60 });
+  const body = encode({ key, storage, exp: Math.floor(now / 1000) + ttlDays * 24 * 60 * 60 });
   return `${body}.${hmac(secret, body)}`;
 }
 
-export function verifyShareToken(token: string, secret: string, now = Date.now()): string {
+export function verifyShareToken(token: string, secret: string, now = Date.now()): { key: string; storage: string } {
   const [body, signature] = token.split('.');
   if (!body || !signature) {
     throw new AppError('SHARE_INVALID', '分享链接无效。', 401);
@@ -42,10 +48,15 @@ export function verifyShareToken(token: string, secret: string, now = Date.now()
   } catch {
     throw new AppError('SHARE_INVALID', '分享链接无效。', 401);
   }
-  if (typeof payload.key !== 'string' || typeof payload.exp !== 'number' || payload.exp <= now / 1000) {
+  if (
+    typeof payload.key !== 'string' ||
+    typeof payload.storage !== 'string' ||
+    typeof payload.exp !== 'number' ||
+    payload.exp <= now / 1000
+  ) {
     throw new AppError('SHARE_EXPIRED', '分享链接已过期。', 410);
   }
-  return payload.key;
+  return { key: payload.key, storage: payload.storage };
 }
 
 export function shareSecret(context: { env?: Record<string, string | undefined> }): string {

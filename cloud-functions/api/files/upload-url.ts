@@ -1,16 +1,12 @@
-import {
-  createHandler,
-  filesService,
-  json,
-  readJsonBody,
-} from '../../_lib/http/handler';
+﻿import { createHandler, filesService, json, readJsonBody, storageService } from '../../_lib/http/handler';
 
-type UploadUrlBody = { name?: unknown; size?: unknown; type?: unknown };
-
-/** POST /api/files/upload-url —— 签发预签名直传地址 */
+/** POST /api/files/upload-url —— 为当前存储签发直传地址 */
 export const onRequestPost = createHandler(async (context) => {
-  const body = await readJsonBody<UploadUrlBody>(context);
-  const service = await filesService(context);
+  const body = await readJsonBody<{ name?: unknown; size?: unknown; type?: unknown; storage?: unknown }>(context);
+  const storage = await storageService(context).resolve(
+    typeof body.storage === 'string' ? body.storage : undefined,
+  );
+  const service = await filesService(context, storage.id);
   const ticket = await service.requestUpload(body);
-  return json(ticket, 201);
+  return json({ ...ticket, storage: storage.id });
 });

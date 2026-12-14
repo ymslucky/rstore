@@ -20,9 +20,10 @@ import {
   IconUpload,
 } from "@/components/icons";
 import { downloadHref, previewText } from "@/lib/api/files";
+import { getStorages } from "@/lib/api/storages";
 import { clearSession } from "@/lib/auth/token";
 import { messageOf } from "@/lib/api/http";
-import { type SortKey } from "@/lib/contracts";
+import { type SortKey, type StorageSummary } from "@/lib/contracts";
 import { cn } from "@/lib/utils/cn";
 import { formatBytes, formatTime, kindOf, type FileKind } from "@/lib/utils/format";
 import { useWorkbench } from "./useWorkbench";
@@ -43,8 +44,33 @@ const SORT_LABEL: Record<SortKey, string> = {
 };
 
 export function Workbench() {
-  const workbench = useWorkbench();
+  const [storages, setStorages] = useState<StorageSummary[]>([]);
+  const [storageId, setStorageId] = useState("blob");
+  const workbench = useWorkbench(storageId);
   const { library } = workbench;
+
+  useEffect(() => {
+    let active = true;
+    getStorages()
+      .then(({ storages: list }) => {
+        if (!active) return;
+        setStorages(list);
+        setStorageId((current) =>
+          list.some((storage) => storage.id === current) ? current : (list[0]?.id ?? "blob"),
+        );
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    workbench.clearSelection();
+    workbench.setInspector(null);
+    // 切换存储时重置选择与检查器
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [storageId]);
   const [textPreview, setTextPreview] = useState<{ content: string; truncated: boolean } | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [renaming, setRenaming] = useState(false);
@@ -59,13 +85,13 @@ export function Workbench() {
     setRenaming(false);
     if (!active || !isText) return;
     let alive = true;
-    previewText(active.key)
+    previewText(active.key, storageId)
       .then((result) => alive && setTextPreview({ content: result.text, truncated: result.truncated }))
       .catch((error: unknown) => alive && setPreviewError(messageOf(error)));
     return () => {
       alive = false;
     };
-  }, [active, isText]);
+  }, [active, isText, storageId]);
 
   const upload = useCallback(
     (files: FileList | null) => {
@@ -100,6 +126,38 @@ export function Workbench() {
             <p className="text-[11px] text-ink-muted">文件工作台</p>
           </div>
         </div>
+        <nav className="px-3 pb-2">
+          <p className="px-2 pb-1.5 text-[11px] font-medium uppercase tracking-wider text-ink-muted">存储</p>
+          {storages.map((storage) => (
+            <button
+              key={storage.id}
+              type="button"
+              onClick={() => setStorageId(storage.id)}
+              aria-pressed={storageId === storage.id}
+              className={cn(
+                "mb-0.5 flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left transition-colors",
+                storageId === storage.id
+                  ? "bg-ink text-surface"
+                  : "text-ink-soft hover:bg-raise",
+              )}
+            >
+              <span
+                className={cn(
+                  "grid size-5 place-items-center rounded",
+                  storageId === storage.id ? "bg-surface/20" : "bg-raise",
+                )}
+              >
+                <IconArchive className="size-3" />
+              </span>
+              <span className="min-w-0 flex-1 truncate" title={storage.name}>
+                {storage.name}
+              </span>
+              {!storage.builtin && (
+                <span className="font-mono text-[10px] opacity-70">S3</span>
+              )}
+            </button>
+          ))}
+        </nav>
         <nav className="px-3">
           <p className="px-2 pb-1.5 text-[11px] font-medium uppercase tracking-wider text-ink-muted">类型</p>
           {(
@@ -158,6 +216,18 @@ export function Workbench() {
       {/* 主区域 */}
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex flex-wrap items-center gap-2 border-b border-line bg-surface px-4 py-3">
+          <select
+            aria-label="选择存储"
+            value={storageId}
+            onChange={(event) => setStorageId(event.target.value)}
+            className="rounded-md border border-line bg-canvas px-2 py-2 text-xs text-ink-soft md:hidden"
+          >
+            {storages.map((storage) => (
+              <option key={storage.id} value={storage.id}>
+                {storage.name}
+              </option>
+            ))}
+          </select>
           <div className="relative min-w-48 flex-1">
             <input
               ref={workbench.searchRef}

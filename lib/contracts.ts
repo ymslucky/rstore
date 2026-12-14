@@ -62,6 +62,9 @@ export const API_ERROR_CODES = {
   invalidSize: 'INVALID_SIZE',
   invalidName: 'INVALID_NAME',
   invalidSettings: 'INVALID_SETTINGS',
+  storageNotFound: 'STORAGE_NOT_FOUND',
+  invalidStorage: 'INVALID_STORAGE',
+  storageTestFailed: 'STORAGE_TEST_FAILED',
   setupRequired: 'SETUP_REQUIRED',
   setupDone: 'SETUP_DONE',
   legacyPasswordRequired: 'LEGACY_PASSWORD_REQUIRED',
@@ -111,3 +114,44 @@ export type PreviewResponse = { text: string; truncated: boolean };
 export type SortKey = 'recent' | 'oldest' | 'name' | 'size';
 
 export type FileKind = 'image' | 'code' | 'archive' | 'doc' | 'file';
+
+/* ------------------------------------------------------------------ *
+ * 多存储：Blob 内置存储 + 若干 S3 兼容存储
+ * ------------------------------------------------------------------ */
+
+export type StorageKind = "blob" | "s3";
+
+export type S3StorageSummary = {
+  endpoint: string;
+  region: string;
+  bucket: string;
+  forcePathStyle: boolean;
+  hasSecret: boolean;
+  accessKeyHint: string;
+};
+
+export type StorageSummary = {
+  id: string;
+  name: string;
+  kind: StorageKind;
+  builtin: boolean;
+  s3?: S3StorageSummary;
+};
+
+export type StoragesResponse = { storages: StorageSummary[] };
+
+export type StorageSaveRequest = {
+  id?: string;
+  name: string;
+  kind: StorageKind;
+  s3?: {
+    endpoint: string;
+    region: string;
+    bucket: string;
+    accessKeyId: string;
+    secretAccessKey?: string;
+    forcePathStyle?: boolean;
+  };
+};
+
+export type StorageTestResult = { ok: boolean; message: string; objects?: number };

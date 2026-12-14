@@ -1,3 +1,4 @@
+/* eslint-disable react-hooks/set-state-in-effect */
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -35,10 +36,10 @@ export type UploadTask = {
 
 export type Toast = { id: string; kind: "success" | "error"; text: string };
 
-function uploadDeps(): UploadDeps {
+function uploadDeps(storage?: string): UploadDeps {
   return {
     presign(file) {
-      return requestUpload({ name: file.name, size: file.size, type: file.type });
+      return requestUpload({ name: file.name, size: file.size, type: file.type }, storage);
     },
     put(file, ticket, onProgress, signal) {
       return putToPresignedUrl({
@@ -55,18 +56,19 @@ function uploadDeps(): UploadDeps {
         name: file.name,
         size: file.size,
         type: ticket.contentType,
+        ...(storage ? { storage } : {}),
       });
       return item;
     },
     async proxy(file, signal) {
-      const { file: item } = await uploadFileViaServer(file, signal);
+      const { file: item } = await uploadFileViaServer(file, { storage, signal });
       return item;
     },
   };
 }
 
 /** 文件库状态与操作：分页列表、上传队列、重命名、批量删除与 toast 反馈 */
-export function useFileLibrary() {
+export function useFileLibrary(storageId?: string) {
   const [files, setFiles] = useState<FileItem[]>([]);
   const [limits, setLimits] = useState<FileLimits>(DEFAULT_SETTINGS);
   const [loading, setLoading] = useState(true);
@@ -101,11 +103,11 @@ export function useFileLibrary() {
 
   const refresh = useCallback(async () => {
     try {
-      applyPage(await listFiles());
+      applyPage(await listFiles({ storage: storageId }));
     } catch (refreshError) {
       setError(messageOf(refreshError));
     }
-  }, [applyPage]);
+  }, [applyPage, storageId]);
 
   const retry = useCallback(async () => {
     setLoading(true);
@@ -120,7 +122,7 @@ export function useFileLibrary() {
     if (!nextCursor || loadingMore) return;
     setLoadingMore(true);
     try {
-      const data = await listFiles({ cursor: nextCursor });
+      const data = await listFiles({ storage: storageId, cursor: nextCursor });
       setFiles((previous) => {
         const known = new Set(previous.map((file) => file.key));
         return [...previous, ...data.files.filter((file) => !known.has(file.key))];
@@ -131,12 +133,13 @@ export function useFileLibrary() {
     } finally {
       setLoadingMore(false);
     }
-  }, [loadingMore, nextCursor, pushToast]);
+  }, [loadingMore, nextCursor, pushToast, storageId]);
 
   useEffect(() => {
     let active = true;
 
-    listFiles()
+    setLoading(true);
+    listFiles({ storage: storageId })
       .then((data) => {
         if (!active) return;
         applyPage(data);
@@ -151,7 +154,7 @@ export function useFileLibrary() {
     return () => {
       active = false;
     };
-  }, [applyPage]);
+  }, [applyPage, storageId]);
 
   const patchTask = useCallback((id: string, patch: Partial<UploadTask>) => {
     setTasks((previous) => previous.map((task) => (task.id === id ? { ...task, ...patch } : task)));
@@ -169,7 +172,7 @@ export function useFileLibrary() {
         patchTask(task.id, { phase: "uploading", progress: 3, error: undefined });
         const item = await uploadFile(
           task.file,
-          uploadDeps(),
+          uploadDeps(storageId),
           { maxProxyBytes: limitsRef.current.maxProxyBytes },
           (percent) =>
             patchTask(task.id, { progress: Math.min(92, Math.max(3, Math.round(percent * 0.9))) }),
@@ -185,7 +188,7 @@ export function useFileLibrary() {
         controllers.current.delete(task.id);
       }
     },
-    [dismissTask, patchTask],
+    [dismissTask, patchTask, storageId],
   );
 
   const startUpload = useCallback(
@@ -258,7 +261,7 @@ export function useFileLibrary() {
     async (key: string) => {
       setDeletingKey(key);
       try {
-        await removeFile(key);
+        await removeFile(key, storageId);
         setFiles((previous) => previous.filter((file) => file.key !== key));
         setError(null);
         pushToast("success", "文件已删除");
@@ -273,7 +276,7 @@ export function useFileLibrary() {
 
   const rename = useCallback(
     async (key: string, name: string) => {
-      const { file } = await renameFile(key, name);
+      const { file } = await renameFile(key, name, storageId);
       setFiles((previous) => previous.map((entry) => (entry.key === key ? file : entry)));
       pushToast("success", "已重命名");
       return file;
@@ -283,7 +286,7 @@ export function useFileLibrary() {
 
   const batchDelete = useCallback(
     async (keys: string[]) => {
-      const result = await batchDeleteFiles(keys);
+      const result = await batchDeleteFiles(keys, storageId);
       const deleted = new Set(result.deleted);
       setFiles((previous) => previous.filter((file) => !deleted.has(file.key)));
       if (result.failed.length > 0) {

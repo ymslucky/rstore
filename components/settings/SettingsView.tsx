@@ -7,6 +7,7 @@ import { messageOf, request } from "@/lib/api/http";
 import { getSettings, updateSettings } from "@/lib/api/settings";
 import { saveSession, clearSession } from "@/lib/auth/token";
 import { SETTINGS_BOUNDS, type AppSettings } from "@/lib/contracts";
+import { StoragesSection } from "./StoragesSection";
 
 type Session = { token: string; expiresAt: number };
 
@@ -184,6 +185,8 @@ export function SettingsView() {
           {passwordBusy ? "保存中…" : "修改密码"}
         </button>
       </section>
+
+      <StoragesSection />
 
       <section className="mt-4 rounded-panel border border-line bg-surface p-5">
         <h2 className="text-sm font-semibold text-ink">上传与列表</h2>
