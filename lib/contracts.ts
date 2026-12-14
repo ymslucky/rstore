@@ -71,6 +71,7 @@ export const API_ERROR_CODES = {
   storageNotFound: 'STORAGE_NOT_FOUND',
   invalidStorage: 'INVALID_STORAGE',
   storageTestFailed: 'STORAGE_TEST_FAILED',
+  storageError: 'STORAGE_ERROR',
   setupRequired: 'SETUP_REQUIRED',
   setupDone: 'SETUP_DONE',
   legacyPasswordRequired: 'LEGACY_PASSWORD_REQUIRED',

@@ -2,6 +2,7 @@ import { API_ERROR_CODES, type ApiFailure } from '../../../lib/contracts';
 import { EdgeOneBlobStore } from '../adapters/edgeone-blob';
 import { STORE_NAME } from '../config';
 import { AppError, toAppError } from '../domain/errors';
+import { S3RequestError } from '../adapters/s3';
 import { createSecurityService } from '../services/security-service';
 import { StoragesRepository } from '../repositories/storages-repository';
 import { createStorageService } from '../services/storage-service';
@@ -82,7 +83,14 @@ export function createHandler(
       response.headers.set('X-Request-Id', id);
       return response;
     } catch (error) {
-      const appError = toAppError(error);
+      const appError =
+        error instanceof S3RequestError
+          ? new AppError(
+              API_ERROR_CODES.storageError,
+              `存储服务返回 ${error.status}${error.code ? `（${error.code}）` : ''}，请检查存储配置。`,
+              502,
+            )
+          : toAppError(error);
       if (appError.status >= 500) {
         console.error(`[files][${id}] ${appError.code}`, error);
       } else {

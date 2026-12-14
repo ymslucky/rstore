@@ -27,6 +27,7 @@ export type S3Config = {
 const ALGORITHM = 'AWS4-HMAC-SHA256';
 const SERVICE = 's3';
 const UNSIGNED_PAYLOAD = 'UNSIGNED-PAYLOAD';
+const EMPTY_PAYLOAD_SHA = sha256Hex(new Uint8Array(0));
 const DEFAULT_PRESIGN_SECONDS = 600;
 /** SigV4 预签名 URL 最长有效期 */
 const MAX_PRESIGN_SECONDS = 604_800;
@@ -316,7 +317,7 @@ export class S3FileStore implements FileStore {
     const date = new Date();
     const amzDate = formatAmzDate(date);
     const dateStamp = amzDate.slice(0, 8);
-    const payloadHash = options.payloadHash ?? UNSIGNED_PAYLOAD;
+    const payloadHash = options.payloadHash ?? EMPTY_PAYLOAD_SHA;
     const { origin, pathname, host } = this.buildTarget(key);
 
     const headers: Record<string, string> = {
