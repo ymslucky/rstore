@@ -154,7 +154,7 @@ export function StoragesSection() {
         <div>
           <h2 className="text-sm font-semibold text-ink">存储</h2>
           <p className="mt-1 text-xs leading-5 text-ink-muted">
-            每个存储会作为侧栏根节点出现，可同时使用。内置本地存储不可删除；S3 支持 AWS、R2、MinIO、COS、OSS 等兼容接口。
+            每个存储会作为侧栏根节点出现，可同时使用。内置本地存储不可删除；S3 支持 B2、AWS、R2、MinIO、COS、OSS 等兼容接口。瀏览器直传还要求存储桶 CORS 允许本站 Origin 的 PUT 请求；「测试连接」只验证服务端访问。
           </p>
         </div>
         {form === null && (
@@ -287,7 +287,7 @@ export function StoragesSection() {
               <input
                 value={form.endpoint}
                 onChange={(event) => setForm({ ...form, endpoint: event.target.value })}
-                placeholder="https://xxx.r2.cloudflarestorage.com"
+                placeholder="https://s3.us-west-004.backblazeb2.com"
                 className="mt-1 w-full rounded-md border border-line bg-surface px-3 py-2 text-sm text-ink outline-none focus:border-brand"
               />
             </label>
@@ -296,6 +296,7 @@ export function StoragesSection() {
               <input
                 value={form.region}
                 onChange={(event) => setForm({ ...form, region: event.target.value })}
+                placeholder="例如 us-west-004"
                 className="mt-1 w-full rounded-md border border-line bg-surface px-3 py-2 text-sm text-ink outline-none focus:border-brand"
               />
             </label>

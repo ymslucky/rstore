@@ -39,13 +39,28 @@ export function putToPresignedUrl(options: {
         resolve();
         return;
       }
-      console.warn("[RStore] 直传失败", xhr.status);
-      reject(new ApiError("UPLOAD_FAILED", "上传没有成功，请重试。", xhr.status));
+      const detail = storageErrorDetail(xhr.responseText);
+      console.warn("[RStore] 直传失败", xhr.status, detail ?? "");
+      reject(
+        new ApiError(
+          "UPLOAD_FAILED",
+          detail
+            ? `存储拒绝上传（${xhr.status}）：${detail}`
+            : `上传没有成功（${xhr.status}），请检查存储 CORS 规则、Endpoint/Region 与密钥权限。`,
+          xhr.status,
+        ),
+      );
     });
 
     xhr.addEventListener("error", () => {
       cleanup();
-      reject(new ApiError("UPLOAD_NETWORK", "上传中断，请检查网络后重试。", 0));
+      reject(
+        new ApiError(
+          "UPLOAD_NETWORK",
+          "上传被浏览器拦截或网络中断：请确认存储 CORS 允许本站 Origin 的 PUT 请求，并检查上传链接是否过期。",
+          0,
+        ),
+      );
     });
 
     xhr.addEventListener("abort", () => {
@@ -55,4 +70,13 @@ export function putToPresignedUrl(options: {
 
     xhr.send(file);
   });
+}
+
+/** 从 S3 兼容存储的错误响应里提取 Code/Message，便于定位 403 */
+function storageErrorDetail(body: string): string | undefined {
+  if (!body) return undefined;
+  const code = /<Code>([^<]*)<\/Code>/.exec(body)?.[1];
+  const message = /<Message>([^<]*)<\/Message>/.exec(body)?.[1];
+  if (!code && !message) return body.slice(0, 160);
+  return [code, message].filter(Boolean).join(" / ");
 }
